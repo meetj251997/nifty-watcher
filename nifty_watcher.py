@@ -333,6 +333,47 @@ class NSEOptions:
         return ch["expiry"] if ch else None
 
 
+class MorningBias:
+    """Reads today's direction from bias.json, written each morning by the news brief.
+
+    bias.json looks like {"date": "2026-12-09", "allow": "CALL", "note": "short reason"}
+    where allow is CALL, PUT, BOTH or NONE (skip the day). Missing or stale file = BOTH.
+    """
+
+    def __init__(self, url: str):
+        self.url = url
+        self.data: Optional[dict] = None
+        self.fetched_at = 0.0
+
+    def get(self, today: date) -> dict:
+        if self.url and time.time() - self.fetched_at > 240:
+            try:
+                r = requests.get(self.url, params={"t": int(time.time())}, timeout=10,
+                                 headers={"Cache-Control": "no-cache"})
+                if r.ok:
+                    self.data = r.json()
+                self.fetched_at = time.time()
+            except Exception as exc:  # noqa: BLE001 - keep the last good value
+                log.info("Morning brief unavailable (%s)", exc)
+                self.fetched_at = time.time()
+        d = self.data or {}
+        if d.get("date") != today.isoformat():
+            return {"allow": "BOTH", "note": "", "source": "none"}
+        allow = str(d.get("allow", "BOTH")).upper()
+        if allow not in ("CALL", "PUT", "BOTH", "NONE"):
+            allow = "BOTH"
+        return {"allow": allow, "note": str(d.get("note", ""))[:200], "source": "brief"}
+
+
+def bias_url_default() -> str:
+    repo = os.environ.get("GITHUB_REPOSITORY")  # set automatically inside GitHub Actions
+    return f"https://raw.githubusercontent.com/{repo}/main/bias.json" if repo else ""
+
+
+BIAS_TEXT = {"CALL": "CALLS only", "PUT": "PUTS only", "BOTH": "calls or puts (the chart decides)",
+             "NONE": "skip today"}
+
+
 # ================================================================ helpers
 def next_tuesday(now: datetime) -> date:
     """Nifty weekly options expire on Tuesday (holiday shifts not handled here)."""
@@ -379,13 +420,23 @@ class DayState:
 
 class Engine:
     def __init__(self, cfg: Config, notifier: Notifier, nse: Optional[NSEOptions],
-                 state_dir: Path, persist: bool = True):
+                 state_dir: Path, persist: bool = True, bias: Optional[MorningBias] = None):
         self.cfg = cfg
         self.n = notifier
         self.nse = nse
         self.state_dir = state_dir
         self.persist = persist
+        self.bias = bias
         self.st: Optional[DayState] = None
+
+    def _bias(self, day: date) -> dict:
+        if not self.bias:
+            return {"allow": "BOTH", "note": "", "source": "none"}
+        return self.bias.get(day)
+
+    @staticmethod
+    def _allowed(bias: dict, side: str) -> bool:
+        return bias["allow"] in ("BOTH", side)
 
     # ---------- state
     def _path(self, day: date) -> Path:
@@ -472,6 +523,20 @@ class Engine:
             self.save()
             return
 
+        # today's direction from the morning news brief
+        bias = self._bias(now.date())
+        if bias["source"] == "brief":
+            note = f"\nWhy: {bias['note']}" if bias["note"] else ""
+            if bias["allow"] == "NONE":
+                self.once("BIAS_NONE", f"⛔ Today's morning brief says SKIP TODAY.{note}\n"
+                                       f"I won't send any ENTER signal today. Done for today.")
+                st.done = True
+                self.save()
+                return
+            self.once(f"BIAS_{bias['allow']}",
+                      f"📰 Morning brief received: {BIAS_TEXT[bias['allow']]}.{note}\n"
+                      f"I'll only send ENTER for that direction.")
+
         # end-of-window messages
         if t >= AM_END:
             self.once("END_AM", "🕦 11:30: no clean setup this morning. "
@@ -504,8 +569,8 @@ class Engine:
         up, dn = hi + self.cfg.buffer, lo - self.cfg.buffer
         vix_ok_call = vix_chg is None or vix_chg <= self.cfg.vix_max_rise_call
         vix_ok_put = vix_chg is None or vix_chg >= -self.cfg.vix_max_fall_put
-        call_ok = last_close > last_ema and vix_ok_call
-        put_ok = last_close < last_ema and vix_ok_put
+        call_ok = last_close > last_ema and vix_ok_call and self._allowed(bias, "CALL")
+        put_ok = last_close < last_ema and vix_ok_put and self._allowed(bias, "PUT")
 
         # GET READY (checked every minute on the latest price)
         exp, exp_day = self._expiry(now)
@@ -535,10 +600,10 @@ class Engine:
             st.last_eval = key
             if last_close >= up:
                 self._try_enter(st, now, "CALL", window, label, hi, lo, last_close, ltp,
-                                last_ema, call_ok, vix_last, vix_chg, last_idx)
+                                last_ema, call_ok, vix_last, vix_chg, last_idx, bias)
             elif last_close <= dn:
                 self._try_enter(st, now, "PUT", window, label, hi, lo, last_close, ltp,
-                                last_ema, put_ok, vix_last, vix_chg, last_idx)
+                                last_ema, put_ok, vix_last, vix_chg, last_idx, bias)
         self.save()
 
     # ---------- ranges
@@ -570,10 +635,16 @@ class Engine:
 
     # ---------- entry
     def _try_enter(self, st, now, side, window, label, hi, lo, close, ltp, ema, ok,
-                   vix_last, vix_chg, candle_idx) -> None:
+                   vix_last, vix_chg, candle_idx, bias=None) -> None:
+        bias = bias or {"allow": "BOTH", "note": "", "source": "none"}
         level = hi if side == "CALL" else lo
         past = (close - hi) if side == "CALL" else (lo - close)
         word = "above" if side == "CALL" else "below"
+        if not self._allowed(bias, side):
+            self.once(f"BIASBLOCK_{window}_{side}",
+                      f"🚫 {side} breakout {word} the {label} at {close:.0f}, but today's morning brief "
+                      f"allows {BIAS_TEXT[bias['allow']]}. Not our trade. No entry.")
+            return
         if past > self.cfg.max_chase:
             self.once(f"CHASE_{window}_{side}",
                       f"🏃 Nifty closed {past:.0f} pts {word} the {label} in one go ({close:.0f}). "
@@ -613,9 +684,12 @@ class Engine:
         else:
             price_lines = (f"Premium: read it in Groww. Stop = fill − {self.cfg.sl_pts:.1f}, "
                            f"Target = fill + {self.cfg.tgt_pts:.1f}")
+        brief_line = (f"📰 Matches today's morning brief ({BIAS_TEXT[bias['allow']]}) ✅"
+                      if bias["source"] == "brief" else "📰 No morning brief today: chart signal only.")
         self.n.send(
-            f"✅ ENTER NOW: BUY {side}\n"
+            f"✅ ENTER NOW: BUY {side}  ← this is the message to act on\n"
             f"Option: NIFTY {exp} {strike} {opt}, 1 lot ({self.cfg.lot} qty)\n"
+            f"{brief_line}\n"
             f"Why: 5-min close {close:.0f} {word} the {label} ({level:.0f}); "
             f"Nifty {'above' if side == 'CALL' else 'below'} 20-EMA {ema:.0f}; {fmt_vix(vix_last, vix_chg)}\n"
             f"{price_lines}\n"
@@ -745,8 +819,10 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
     src = YahooSource()
     nse = NSEOptions() if cfg.use_nse else None
     notifier = Notifier(cfg)
-    eng = Engine(cfg, notifier, nse, state_dir=HERE / "state")
-    log.info("Nifty Watcher running. Alerts go to Telegram chat %s.", cfg.chat_id or "(console)")
+    bias_url = os.environ.get("BIAS_URL") or bias_url_default()
+    eng = Engine(cfg, notifier, nse, state_dir=HERE / "state", bias=MorningBias(bias_url))
+    log.info("Nifty Watcher running. Alerts go to Telegram chat %s. Morning brief: %s",
+             cfg.chat_id or "(console)", bias_url or "off")
     started_today: Optional[date] = None
     while True:
         now = datetime.now(IST)
