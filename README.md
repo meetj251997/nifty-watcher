@@ -18,6 +18,11 @@ A read-only bot that watches Nifty 50 every minute during market hours and messa
 
 **It gives at most one ENTER per day.** After an entry it only manages that trade.
 
+## Morning brief and paper-trade scorecard
+
+- **Morning brief (8:50 AM):** a Claude scheduled task checks news, global cues, FII/DII, VIX, the previous day's candles and option-chain levels, then writes `bias.json` (`CALL`, `PUT`, `BOTH` or `NONE`). The bot only sends ENTER in the allowed direction, and stays quiet on `NONE` days.
+- **Paper-trade log:** the bot records every day in `results.csv` (entry and exit premium, outcome, P&L after about ₹50 charges) and sends a 📋 summary with a running scorecard: trades, wins, losses, win rate and net P&L. Target and stop are booked at +₹500 / −₹500, the way Groww Safe Exit would. When NSE premiums aren't available, the result is estimated from the Nifty move and marked as estimated.
+
 ## The rules it follows
 
 - **Opening range** = high and low of 9:15–9:45. **Midday range** = high and low of 11:30–1:00.

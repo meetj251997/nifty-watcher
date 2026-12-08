@@ -28,6 +28,7 @@ Usage
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import logging
 import os
@@ -79,6 +80,7 @@ DEFAULTS = {
     "DELTA_ESTIMATE": "0.6",        # only used when the live premium is unavailable
     "USE_NSE_PREMIUM": "1",
     "POLL_SECONDS": "60",
+    "CHARGES_RUPEES": "50",         # brokerage + taxes per round trip, used in paper results
 }
 
 
@@ -102,6 +104,7 @@ class Config:
     delta_est: float
     use_nse: bool
     poll: int
+    charges: float
 
     @property
     def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
@@ -143,6 +146,7 @@ def load_config(path: Path) -> Config:
         delta_est=float(values["DELTA_ESTIMATE"]),
         use_nse=values["USE_NSE_PREMIUM"] not in ("0", "false", "False", "no"),
         poll=int(values["POLL_SECONDS"]),
+        charges=float(values["CHARGES_RUPEES"]),
     )
 
 
@@ -399,6 +403,10 @@ def money(x: Optional[float]) -> str:
     return "check Groww" if x is None else f"₹{x:.2f}"
 
 
+def rupees(x: float) -> str:
+    return f"{'+' if x >= 0 else '−'}₹{abs(x):,.0f}"
+
+
 def gap_text(points: float) -> str:
     return "right at" if points < 1 else f"{points:.0f} pts from"
 
@@ -420,8 +428,11 @@ class DayState:
 
 class Engine:
     def __init__(self, cfg: Config, notifier: Notifier, nse: Optional[NSEOptions],
-                 state_dir: Path, persist: bool = True, bias: Optional[MorningBias] = None):
+                 state_dir: Path, persist: bool = True, bias: Optional[MorningBias] = None,
+                 results_path: Optional[Path] = None):
         self.cfg = cfg
+        self.results_path = results_path
+        self.mem_rows: list[dict] = []  # used when there is no results file
         self.n = notifier
         self.nse = nse
         self.state_dir = state_dir
@@ -501,7 +512,7 @@ class Engine:
                 self.once("HOLIDAY", "📅 No Nifty data for today. Market holiday or a data problem. "
                                      "I'll keep checking until 10:15 AM.")
                 if t >= dtime(10, 15):
-                    st.done = True
+                    self._finish_day(st, now, "HOLIDAY", "no market data (holiday?)")
             self.save()
             return
         if ltp is None:
@@ -530,7 +541,7 @@ class Engine:
             if bias["allow"] == "NONE":
                 self.once("BIAS_NONE", f"⛔ Today's morning brief says SKIP TODAY.{note}\n"
                                        f"I won't send any ENTER signal today. Done for today.")
-                st.done = True
+                self._finish_day(st, now, "SKIP", "morning brief said skip")
                 self.save()
                 return
             self.once(f"BIAS_{bias['allow']}",
@@ -544,7 +555,7 @@ class Engine:
         if t >= PM_END:
             self.once("END_PM", "🛑 2:30 PM: no trade today. That's fine: no trade is a good trade "
                                 "when the setup isn't there. Done for today.")
-            st.done = True
+            self._finish_day(st, now, "NO_TRADE", "no clean setup")
             self.save()
             return
 
@@ -675,7 +686,8 @@ class Engine:
         st.trade = {
             "side": side, "opt": opt, "strike": strike, "expiry": exp, "level": level,
             "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt,
-            "candle": candle_idx.isoformat(), "near_tgt": False, "near_sl": False,
+            "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
+            "brief": bias["allow"] if bias["source"] == "brief" else "-",
         }
         if prem:
             price_lines = (f"Premium ≈ {money(prem)} → Stop {money(sl)} | Target {money(tgt)}\n"
@@ -699,41 +711,40 @@ class Engine:
         )
 
     # ---------- trade management
-    def _close(self, st, text: str) -> None:
-        self.n.send(text)
-        st.done = True
-
     def _manage(self, st, now, ltp, last_idx, last_close) -> None:
         tr, t = st.trade, now.time()
         name = f"{tr['strike']} {tr['opt']}"
+        prem = self._premium(tr["strike"], tr["opt"]) if tr["entry_prem"] else None
         if t >= HARD_EXIT:
-            self._close(st, f"⏰ 2:45 PM: exit {name} now at market, whatever the P&L. Done for today.")
+            self._exit(st, now, ltp, prem, "TIME",
+                       f"⏰ 2:45 PM: exit {name} now at market, whatever the P&L. Done for today.")
             return
         if t >= EXIT_WARN:
             self.once("EXIT_WARN", f"⏰ 2:40 PM: get ready to exit {name}. Hard exit at 2:45.")
 
-        prem = self._premium(tr["strike"], tr["opt"]) if tr["entry_prem"] else None
-        if prem is not None:
-            if prem >= tr["tgt_prem"]:
-                self._close(st, f"🎯 TARGET: {name} ≈ {money(prem)} (alert price {money(tr['entry_prem'])}). "
-                                f"Sell now if Safe Exit hasn't already. Done for today.")
+        if tr["entry_prem"]:
+            if prem is not None and prem >= tr["tgt_prem"]:
+                self._exit(st, now, ltp, prem, "TARGET",
+                           f"🎯 TARGET: {name} ≈ {money(prem)} (alert price {money(tr['entry_prem'])}). "
+                           f"Sell now if Safe Exit hasn't already. Done for today.")
                 return
-            if prem <= tr["sl_prem"]:
-                self._close(st, f"🛑 STOP: {name} ≈ {money(prem)}. Exit now if Safe Exit hasn't already. "
-                                f"Done for today, no re-entry.")
+            if prem is not None and prem <= tr["sl_prem"]:
+                self._exit(st, now, ltp, prem, "STOP",
+                           f"🛑 STOP: {name} ≈ {money(prem)}. Exit now if Safe Exit hasn't already. "
+                           f"Done for today, no re-entry.")
                 return
-        else:
+        else:  # no premium data at entry: estimate from the Nifty move
             move = (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
-            need_t = self.cfg.tgt_pts / self.cfg.delta_est
-            need_s = self.cfg.sl_pts / self.cfg.delta_est
-            if move >= need_t and not tr["near_tgt"]:
-                tr["near_tgt"] = True
-                self.n.send(f"🎯 Nifty has moved {move:+.0f} pts your way. {name} is probably near "
-                            f"+₹{self.cfg.tgt_pts:.1f} (+₹{self.cfg.target:.0f}). Check Groww and book it.")
-            if move <= -need_s and not tr["near_sl"]:
-                tr["near_sl"] = True
-                self.n.send(f"🛑 Nifty has moved {move:+.0f} pts against you. {name} is probably near your "
-                            f"stop. Check Groww and exit if it's hit. No re-entry today.")
+            if move >= self.cfg.tgt_pts / self.cfg.delta_est:
+                self._exit(st, now, ltp, None, "TARGET",
+                           f"🎯 Nifty has moved {move:+.0f} pts your way, so {name} has probably reached "
+                           f"+₹{self.cfg.target:.0f}. Book it in Groww if Safe Exit hasn't. Done for today.")
+                return
+            if move <= -self.cfg.sl_pts / self.cfg.delta_est:
+                self._exit(st, now, ltp, None, "STOP",
+                           f"🛑 Nifty has moved {move:+.0f} pts against you, so {name} has probably hit "
+                           f"−₹{self.cfg.risk:.0f}. Exit in Groww if Safe Exit hasn't. Done for today.")
+                return
 
         key = last_idx.isoformat()
         if key != st.last_eval and key > tr["candle"]:
@@ -741,8 +752,103 @@ class Engine:
             broken = last_close < tr["level"] if tr["side"] == "CALL" else last_close > tr["level"]
             if broken:
                 word = "below" if tr["side"] == "CALL" else "above"
-                self._close(st, f"❌ SETUP BROKEN: 5-min close {last_close:.0f} is back {word} "
-                                f"{tr['level']:.0f}. Exit {name} now. Done for today.")
+                self._exit(st, now, ltp, prem, "BROKEN",
+                           f"❌ SETUP BROKEN: 5-min close {last_close:.0f} is back {word} "
+                           f"{tr['level']:.0f}. Exit {name} now. Done for today.")
+
+    def _exit(self, st, now, ltp, prem, outcome: str, text: str) -> None:
+        """Close the (paper) trade: work out P&L as Groww Safe Exit would, alert, then end the day."""
+        tr, lot = st.trade, self.cfg.lot
+        if outcome == "TARGET":
+            gross = self.cfg.target          # Safe Exit books at +target
+        elif outcome == "STOP":
+            gross = -self.cfg.risk           # Safe Exit cuts at -risk
+        elif tr["entry_prem"] and prem is not None:
+            gross = (prem - tr["entry_prem"]) * lot
+        else:
+            move = (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
+            gross = move * self.cfg.delta_est * lot
+        gross = max(-self.cfg.risk, min(self.cfg.target, gross))
+        tr.update({
+            "exit_time": now.strftime("%H:%M"), "exit_prem": prem, "outcome": outcome,
+            "pnl_gross": round(gross), "pnl_net": round(gross - self.cfg.charges),
+            "estimated": not (tr["entry_prem"] and prem is not None),
+        })
+        self.n.send(text)
+        self._finish_day(st, now, outcome, "")
+
+    # ---------- paper-trade log and daily summary
+    FIELDS = ["date", "outcome", "side", "option", "brief", "entry_time", "entry_prem",
+              "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "note"]
+    TRADE_OUTCOMES = ("TARGET", "STOP", "BROKEN", "TIME")
+
+    def _rows(self) -> list[dict]:
+        if self.results_path and self.results_path.exists():
+            with self.results_path.open(newline="", encoding="utf-8") as f:
+                return list(csv.DictReader(f))
+        return list(self.mem_rows)
+
+    def _append(self, row: dict) -> None:
+        if any(r.get("date") == row["date"] for r in self._rows()):
+            return  # already logged today (e.g. a second run)
+        if self.results_path:
+            new = not self.results_path.exists()
+            with self.results_path.open("a", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=self.FIELDS)
+                if new:
+                    w.writeheader()
+                w.writerow(row)
+        else:
+            self.mem_rows.append(row)
+
+    def _scorecard(self) -> str:
+        rows = self._rows()
+        trades = [r for r in rows if r.get("outcome") in self.TRADE_OUTCOMES]
+        days = len({r["date"] for r in rows})
+        if not trades:
+            return f"Scorecard: no trades yet in {days} day(s) watched."
+        wins = sum(1 for r in trades if float(r["pnl_net"]) > 0)
+        losses = len(trades) - wins
+        net = sum(float(r["pnl_net"]) for r in trades)
+        rate = 100 * wins / len(trades)
+        verdict = "above" if rate >= 55 else "below"
+        return (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
+                f"win rate {rate:.0f}% ({verdict} the ~55% needed) | net {rupees(net)}")
+
+    def _finish_day(self, st, now, outcome: str, note: str) -> None:
+        st.done = True
+        if "SUMMARY" in st.sent:
+            return
+        tr = st.trade if outcome in self.TRADE_OUTCOMES else None
+        row = {k: "" for k in self.FIELDS}
+        row.update({"date": now.date().isoformat(), "outcome": outcome, "note": note})
+        if tr:
+            row.update({
+                "side": tr["side"], "option": f"{tr['expiry']} {tr['strike']} {tr['opt']}",
+                "brief": tr.get("brief", "-"), "entry_time": tr.get("entry_time", ""),
+                "entry_prem": "" if tr["entry_prem"] is None else f"{tr['entry_prem']:.2f}",
+                "exit_time": tr["exit_time"],
+                "exit_prem": "" if tr["exit_prem"] is None else f"{tr['exit_prem']:.2f}",
+                "pnl_gross": tr["pnl_gross"], "pnl_net": tr["pnl_net"],
+                "estimated": "yes" if tr["estimated"] else "no",
+            })
+        self._append(row)
+        day = now.strftime("%a %d %b")
+        if tr:
+            label = {"TARGET": "🎯 target", "STOP": "🛑 stop", "BROKEN": "❌ setup broken",
+                     "TIME": "⏰ 2:45 exit"}[outcome]
+            est = " (estimated: no live premium)" if tr["estimated"] else ""
+            if tr["estimated"]:
+                prices = f"Entry at {tr.get('entry_time', '')} → exit at {tr['exit_time']}, {label}"
+            else:
+                prices = (f"Entry {money(tr['entry_prem'])} at {tr.get('entry_time', '')} → exit "
+                          f"{money(tr['exit_prem'])} at {tr['exit_time']}, {label}")
+            body = (f"Trade: BUY {tr['side']}, NIFTY {tr['strike']} {tr['opt']} ({tr['expiry']})\n"
+                    f"{prices}\n"
+                    f"Result: {rupees(tr['pnl_gross'])}, about {rupees(tr['pnl_net'])} after charges{est}")
+        else:
+            body = f"No trade today ({note})."
+        self.once("SUMMARY", f"📋 Paper trade summary, {day}\n{body}\n{self._scorecard()}")
 
 
 # ================================================================ commands
@@ -820,7 +926,8 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
     nse = NSEOptions() if cfg.use_nse else None
     notifier = Notifier(cfg)
     bias_url = os.environ.get("BIAS_URL") or bias_url_default()
-    eng = Engine(cfg, notifier, nse, state_dir=HERE / "state", bias=MorningBias(bias_url))
+    eng = Engine(cfg, notifier, nse, state_dir=HERE / "state", bias=MorningBias(bias_url),
+                 results_path=HERE / "results.csv")
     log.info("Nifty Watcher running. Alerts go to Telegram chat %s. Morning brief: %s",
              cfg.chat_id or "(console)", bias_url or "off")
     started_today: Optional[date] = None
