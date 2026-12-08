@@ -1,0 +1,805 @@
+#!/usr/bin/env python3
+"""
+Nifty Watcher: a read-only Nifty 50 intraday alert bot that messages you on Telegram.
+
+What it does
+  * Watches Nifty 50 (5-minute candles) and India VIX every minute, 9:15 AM to 3:00 PM IST, Mon-Fri.
+  * Morning: builds the opening range (9:15-9:45) and watches for a breakout until 11:30.
+  * Afternoon: builds the midday range (11:30-1:00) and watches for a breakout until 2:30.
+  * Sends Telegram alerts:
+        GET READY  - Nifty is close to a trigger and the filters agree
+        ENTER NOW  - a 5-minute candle closed past the trigger and the filters agree
+        EXIT       - target / stop reached, setup broken, or 2:45 PM
+  * At most ONE entry signal per day. After a stop, the day is over.
+  * It never logs in to any broker and never places orders. You trade in Groww yourself.
+
+Data
+  * Nifty 50 (^NSEI) and India VIX (^INDIAVIX) from Yahoo Finance (free, public, may lag ~1 min).
+  * Option premiums from NSE's public option chain (best effort; if NSE blocks the request the
+    alerts still work and tell you to read the premium in Groww).
+
+Usage
+  python nifty_watcher.py --get-chat-id      find your Telegram chat id
+  python nifty_watcher.py --test             check data + send a test Telegram message
+  python nifty_watcher.py --replay 2026-12-07   replay a past day (last ~60 days) to see the alerts
+  python nifty_watcher.py                    run live (leave it running during market hours)
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import sys
+import tempfile
+import time
+from dataclasses import asdict, dataclass, field
+from datetime import date, datetime, time as dtime, timedelta
+from pathlib import Path
+from typing import Callable, Optional
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import requests
+
+IST = ZoneInfo("Asia/Kolkata")
+HERE = Path(__file__).resolve().parent
+
+# ---------------------------------------------------------------- session times (IST)
+SESSION_START, SESSION_END = dtime(9, 14), dtime(15, 0)
+OR_START, OR_END = dtime(9, 15), dtime(9, 45)        # opening range
+AM_START, AM_END = dtime(9, 45), dtime(11, 30)       # morning entry window
+MID_START, MID_END = dtime(11, 30), dtime(13, 0)     # midday range
+PM_START, PM_END = dtime(13, 0), dtime(14, 30)       # afternoon entry window
+EXIT_WARN, HARD_EXIT = dtime(14, 40), dtime(14, 45)  # exit reminder / hard exit
+HOLIDAY_CHECK = dtime(9, 40)
+CANDLE = timedelta(minutes=5)
+
+log = logging.getLogger("nifty_watcher")
+
+
+# ================================================================ config
+DEFAULTS = {
+    "TELEGRAM_BOT_TOKEN": "",
+    "TELEGRAM_CHAT_ID": "",
+    "LOT_SIZE": "65",
+    "RISK_RUPEES": "500",
+    "TARGET_RUPEES": "500",
+    "STRIKE_STEP": "50",
+    "STRIKE_MODE": "ITM1",          # ITM1 (1 strike in the money) or ATM
+    "BREAKOUT_BUFFER": "5",         # a 5-min close must be this many points past the range
+    "READY_DISTANCE": "15",         # send GET READY when Nifty is within this many points of the trigger
+    "MAX_CHASE": "35",              # no entry if the breakout candle closes this far past the range
+    "MIN_RANGE": "25",              # skip a window if its range is narrower than this (points)
+    "MAX_RANGE": "180",             # skip a window if its range is wider than this (points)
+    "EMA_PERIOD": "20",             # trend filter on 5-min closes
+    "VIX_MAX_RISE_FOR_CALL": "3.0", # % vs previous close; VIX rising more than this blocks calls
+    "VIX_MAX_FALL_FOR_PUT": "3.0",  # % vs previous close; VIX falling more than this blocks puts
+    "DELTA_ESTIMATE": "0.6",        # only used when the live premium is unavailable
+    "USE_NSE_PREMIUM": "1",
+    "POLL_SECONDS": "60",
+}
+
+
+@dataclass
+class Config:
+    token: str
+    chat_id: str
+    lot: int
+    risk: float
+    target: float
+    step: int
+    strike_mode: str
+    buffer: float
+    ready_dist: float
+    max_chase: float
+    min_range: float
+    max_range: float
+    ema_period: int
+    vix_max_rise_call: float
+    vix_max_fall_put: float
+    delta_est: float
+    use_nse: bool
+    poll: int
+
+    @property
+    def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
+        return self.risk / self.lot
+
+    @property
+    def tgt_pts(self) -> float:     # premium points that equal the rupee target on 1 lot
+        return self.target / self.lot
+
+
+def load_config(path: Path) -> Config:
+    values = dict(DEFAULTS)
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            values[key.strip()] = val.split(" #")[0].strip().strip('"').strip("'")
+    for key in DEFAULTS:                      # environment variables win
+        if os.environ.get(key):
+            values[key] = os.environ[key]
+    return Config(
+        token=values["TELEGRAM_BOT_TOKEN"],
+        chat_id=values["TELEGRAM_CHAT_ID"],
+        lot=int(values["LOT_SIZE"]),
+        risk=float(values["RISK_RUPEES"]),
+        target=float(values["TARGET_RUPEES"]),
+        step=int(values["STRIKE_STEP"]),
+        strike_mode=values["STRIKE_MODE"].upper(),
+        buffer=float(values["BREAKOUT_BUFFER"]),
+        ready_dist=float(values["READY_DISTANCE"]),
+        max_chase=float(values["MAX_CHASE"]),
+        min_range=float(values["MIN_RANGE"]),
+        max_range=float(values["MAX_RANGE"]),
+        ema_period=int(values["EMA_PERIOD"]),
+        vix_max_rise_call=float(values["VIX_MAX_RISE_FOR_CALL"]),
+        vix_max_fall_put=float(values["VIX_MAX_FALL_FOR_PUT"]),
+        delta_est=float(values["DELTA_ESTIMATE"]),
+        use_nse=values["USE_NSE_PREMIUM"] not in ("0", "false", "False", "no"),
+        poll=int(values["POLL_SECONDS"]),
+    )
+
+
+# ================================================================ Telegram
+class Notifier:
+    def __init__(self, cfg: Config, dry: bool = False):
+        self.cfg = cfg
+        self.dry = dry
+
+    def send(self, text: str) -> None:
+        log.info("ALERT:\n%s", text)
+        if self.dry or not (self.cfg.token and self.cfg.chat_id):
+            print("\n" + text + "\n" + "-" * 40)
+            return
+        url = f"https://api.telegram.org/bot{self.cfg.token}/sendMessage"
+        for attempt in range(3):
+            try:
+                r = requests.post(
+                    url,
+                    data={"chat_id": self.cfg.chat_id, "text": text, "disable_web_page_preview": True},
+                    timeout=10,
+                )
+                if r.ok:
+                    return
+                log.warning("Telegram error %s: %s", r.status_code, r.text[:200])
+            except requests.RequestException as exc:
+                log.warning("Telegram send failed (%s), retrying", exc)
+            time.sleep(2)
+
+
+# ================================================================ market data
+def to_ist(df: pd.DataFrame) -> pd.DataFrame:
+    if df is None or df.empty:
+        return pd.DataFrame(columns=["Open", "High", "Low", "Close"])
+    df = df.copy()
+    if df.index.tz is None:
+        df.index = df.index.tz_localize("UTC")
+    df.index = df.index.tz_convert(IST)
+    return df[["Open", "High", "Low", "Close"]].dropna()
+
+
+def closed_only(df: pd.DataFrame, now: datetime) -> pd.DataFrame:
+    """Keep only 5-minute candles that have fully closed by `now`."""
+    if df.empty:
+        return df
+    mask = [(idx + CANDLE) <= now for idx in df.index]
+    return df[mask]
+
+
+def rows_on(df: pd.DataFrame, day: date) -> pd.DataFrame:
+    if df.empty:
+        return df
+    return df[[idx.date() == day for idx in df.index]]
+
+
+def rows_between(df: pd.DataFrame, start: dtime, end: dtime) -> pd.DataFrame:
+    if df.empty:
+        return df
+    return df[[start <= idx.time() < end for idx in df.index]]
+
+
+class YahooSource:
+    NIFTY = "^NSEI"
+    VIX = "^INDIAVIX"
+
+    def __init__(self):
+        import yfinance as yf  # imported here so --help works without it
+        self.yf = yf
+
+    def _hist(self, symbol: str, period: str, interval: str) -> pd.DataFrame:
+        return to_ist(self.yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=False))
+
+    def candles_5m(self, now: datetime) -> pd.DataFrame:
+        return closed_only(self._hist(self.NIFTY, "5d", "5m"), now)
+
+    def last_price(self) -> Optional[float]:
+        df = self._hist(self.NIFTY, "1d", "1m")
+        return float(df["Close"].iloc[-1]) if not df.empty else None
+
+    def vix(self, today: date) -> tuple[Optional[float], Optional[float]]:
+        daily = self._hist(self.VIX, "10d", "1d")
+        before = daily[[idx.date() < today for idx in daily.index]] if not daily.empty else daily
+        prev_close = float(before["Close"].iloc[-1]) if not before.empty else None
+        intraday = self._hist(self.VIX, "1d", "1m")
+        intraday = rows_on(intraday, today)
+        if not intraday.empty:
+            return float(intraday["Close"].iloc[-1]), prev_close
+        today_rows = rows_on(daily, today)
+        last = float(today_rows["Close"].iloc[-1]) if not today_rows.empty else prev_close
+        return last, prev_close
+
+
+class NSEOptions:
+    """Best-effort reader of NSE's public Nifty option chain (no login). Returns None on any failure."""
+
+    BASE = "https://www.nseindia.com"
+
+    def __init__(self):
+        self.s = requests.Session()
+        self.s.headers.update({
+            "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                           "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"),
+            "Accept": "application/json, text/plain, */*",
+            "Accept-Language": "en-US,en;q=0.9",
+            "Referer": "https://www.nseindia.com/option-chain",
+        })
+        self.warmed_at = 0.0
+        self.cache: Optional[dict] = None
+        self.cache_at = 0.0
+        self.failures = 0
+        self.last_fail = 0.0
+
+    def _warm(self) -> None:
+        self.s.get(self.BASE + "/option-chain", timeout=10)
+        self.warmed_at = time.time()
+
+    def _get(self, path: str, params: dict) -> dict:
+        if time.time() - self.warmed_at > 240:
+            self._warm()
+        r = self.s.get(self.BASE + path, params=params, timeout=10)
+        if r.status_code in (401, 403):
+            self._warm()
+            r = self.s.get(self.BASE + path, params=params, timeout=10)
+        r.raise_for_status()
+        return r.json()
+
+    @staticmethod
+    def _parse(data: dict) -> Optional[dict]:
+        rec = (data or {}).get("records", {}) or {}
+        expiries = rec.get("expiryDates") or []
+        nearest = expiries[0] if expiries else None
+        rows: dict[int, dict[str, float]] = {}
+        for item in rec.get("data", []) or []:
+            exp = item.get("expiryDate") or item.get("expiryDates")
+            if nearest and exp and exp != nearest:
+                continue
+            try:
+                strike = int(float(item.get("strikePrice")))
+            except (TypeError, ValueError):
+                continue
+            row = rows.setdefault(strike, {})
+            for side in ("CE", "PE"):
+                leg = item.get(side) or {}
+                if leg.get("lastPrice") not in (None, 0, 0.0):
+                    row[side] = float(leg["lastPrice"])
+        if not rows:
+            return None
+        return {"expiry": nearest, "rows": rows}
+
+    def chain(self) -> Optional[dict]:
+        if self.cache and time.time() - self.cache_at < 45:
+            return self.cache
+        if self.failures >= 5 and time.time() - self.last_fail < 600:
+            return None  # back off for 10 minutes after repeated failures
+        try:
+            parsed = None
+            try:
+                info = self._get("/api/option-chain-contract-info", {"symbol": "NIFTY"})
+                expiries = info.get("expiryDates") or []
+                if expiries:
+                    data = self._get("/api/option-chain-v3",
+                                     {"type": "Indices", "symbol": "NIFTY", "expiry": expiries[0]})
+                    parsed = self._parse(data)
+                    if parsed and not parsed["expiry"]:
+                        parsed["expiry"] = expiries[0]
+            except Exception:  # noqa: BLE001 - fall back to the older endpoint
+                parsed = None
+            if not parsed:
+                parsed = self._parse(self._get("/api/option-chain-indices", {"symbol": "NIFTY"}))
+            if not parsed:
+                raise ValueError("empty option chain")
+            self.cache, self.cache_at, self.failures = parsed, time.time(), 0
+            return parsed
+        except Exception as exc:  # noqa: BLE001
+            self.failures += 1
+            self.last_fail = time.time()
+            log.info("NSE option chain unavailable (%s)", exc)
+            return None
+
+    def premium(self, strike: int, side: str) -> Optional[float]:
+        ch = self.chain()
+        if not ch:
+            return None
+        return ch["rows"].get(int(strike), {}).get(side)
+
+    def expiry(self) -> Optional[str]:
+        ch = self.chain()
+        return ch["expiry"] if ch else None
+
+
+# ================================================================ helpers
+def next_tuesday(now: datetime) -> date:
+    """Nifty weekly options expire on Tuesday (holiday shifts not handled here)."""
+    days = (1 - now.weekday()) % 7
+    if days == 0 and now.time() > dtime(15, 30):
+        days = 7
+    return now.date() + timedelta(days=days)
+
+
+def pct(last: Optional[float], prev: Optional[float]) -> Optional[float]:
+    if last is None or prev in (None, 0):
+        return None
+    return (last / prev - 1) * 100
+
+
+def fmt_vix(last: Optional[float], chg: Optional[float]) -> str:
+    if last is None:
+        return "VIX n/a"
+    return f"VIX {last:.2f}" + (f" ({chg:+.1f}%)" if chg is not None else "")
+
+
+def money(x: Optional[float]) -> str:
+    return "check Groww" if x is None else f"₹{x:.2f}"
+
+
+def gap_text(points: float) -> str:
+    return "right at" if points < 1 else f"{points:.0f} pts from"
+
+
+# ================================================================ engine
+@dataclass
+class DayState:
+    day: str
+    or_high: Optional[float] = None
+    or_low: Optional[float] = None
+    mid_high: Optional[float] = None
+    mid_low: Optional[float] = None
+    sent: list = field(default_factory=list)   # one-time message keys
+    last_eval: Optional[str] = None            # last closed candle evaluated
+    entered: bool = False
+    done: bool = False
+    trade: Optional[dict] = None
+
+
+class Engine:
+    def __init__(self, cfg: Config, notifier: Notifier, nse: Optional[NSEOptions],
+                 state_dir: Path, persist: bool = True):
+        self.cfg = cfg
+        self.n = notifier
+        self.nse = nse
+        self.state_dir = state_dir
+        self.persist = persist
+        self.st: Optional[DayState] = None
+
+    # ---------- state
+    def _path(self, day: date) -> Path:
+        return self.state_dir / f"state_{day.isoformat()}.json"
+
+    def state_for(self, day: date) -> DayState:
+        if self.st and self.st.day == day.isoformat():
+            return self.st
+        p = self._path(day)
+        if self.persist and p.exists():
+            self.st = DayState(**json.loads(p.read_text()))
+        else:
+            self.st = DayState(day=day.isoformat())
+        return self.st
+
+    def save(self) -> None:
+        if self.persist and self.st:
+            self.state_dir.mkdir(parents=True, exist_ok=True)
+            self._path(date.fromisoformat(self.st.day)).write_text(json.dumps(asdict(self.st), indent=1))
+
+    def once(self, key: str, text: str) -> bool:
+        if key in self.st.sent:
+            return False
+        self.st.sent.append(key)
+        self.n.send(text)
+        return True
+
+    # ---------- premium helpers
+    def _premium(self, strike: int, opt: str) -> Optional[float]:
+        if not self.nse:
+            return None
+        try:
+            return self.nse.premium(strike, opt)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _expiry(self, now: datetime) -> tuple[str, bool]:
+        exp = self.nse.expiry() if self.nse else None
+        if not exp:
+            exp = next_tuesday(now).strftime("%d-%b-%Y")
+        is_expiry_day = exp.lower() == now.strftime("%d-%b-%Y").lower()
+        return exp, is_expiry_day
+
+    def _strike(self, spot: float, side: str, expiry_day: bool) -> int:
+        step = self.cfg.step
+        atm = int(round(spot / step) * step)
+        if self.cfg.strike_mode == "ITM1" or expiry_day:
+            return atm - step if side == "CALL" else atm + step
+        return atm
+
+    # ---------- main step (called once a minute)
+    def step(self, now: datetime, c5: pd.DataFrame, ltp: Optional[float],
+             vix_last: Optional[float], vix_prev: Optional[float]) -> None:
+        st = self.state_for(now.date())
+        if st.done:
+            return
+        t = now.time()
+        today = rows_on(c5, now.date())
+
+        if today.empty:
+            if t >= HOLIDAY_CHECK:
+                self.once("HOLIDAY", "📅 No Nifty data for today. Market holiday or a data problem. "
+                                     "I'll keep checking until 10:15 AM.")
+                if t >= dtime(10, 15):
+                    st.done = True
+            self.save()
+            return
+        if ltp is None:
+            ltp = float(today["Close"].iloc[-1])
+
+        ema = c5["Close"].ewm(span=self.cfg.ema_period, adjust=False).mean()
+        last_idx = today.index[-1]
+        last_close = float(today["Close"].iloc[-1])
+        last_ema = float(ema.loc[last_idx])
+        vix_chg = pct(vix_last, vix_prev)
+
+        self._build_ranges(st, t, today, last_close, last_ema, vix_last, vix_chg)
+
+        if st.trade:
+            self._manage(st, now, ltp, last_idx, last_close)
+            self.save()
+            return
+        if st.entered:
+            self.save()
+            return
+
+        # end-of-window messages
+        if t >= AM_END:
+            self.once("END_AM", "🕦 11:30: no clean setup this morning. "
+                                "Next: I build the midday range and watch again from 1:00 PM.")
+        if t >= PM_END:
+            self.once("END_PM", "🛑 2:30 PM: no trade today. That's fine: no trade is a good trade "
+                                "when the setup isn't there. Done for today.")
+            st.done = True
+            self.save()
+            return
+
+        window, hi, lo = None, None, None
+        if AM_START <= t < AM_END and st.or_high is not None:
+            window, hi, lo = "AM", st.or_high, st.or_low
+        elif PM_START <= t < PM_END and st.mid_high is not None:
+            window, hi, lo = "PM", st.mid_high, st.mid_low
+        if window is None:
+            self.save()
+            return
+
+        label = "opening range" if window == "AM" else "midday range"
+        width = hi - lo
+        if width < self.cfg.min_range or width > self.cfg.max_range:
+            why = "too narrow (choppy)" if width < self.cfg.min_range else "too wide (stop would be too far)"
+            self.once(f"SKIP_{window}",
+                      f"⏸ The {label} is {width:.0f} pts, {why}. No trade in this window.")
+            self.save()
+            return
+
+        up, dn = hi + self.cfg.buffer, lo - self.cfg.buffer
+        vix_ok_call = vix_chg is None or vix_chg <= self.cfg.vix_max_rise_call
+        vix_ok_put = vix_chg is None or vix_chg >= -self.cfg.vix_max_fall_put
+        call_ok = last_close > last_ema and vix_ok_call
+        put_ok = last_close < last_ema and vix_ok_put
+
+        # GET READY (checked every minute on the latest price)
+        exp, exp_day = self._expiry(now)
+        if call_ok and up - self.cfg.ready_dist <= ltp < up:
+            k = self._strike(up, "CALL", exp_day)
+            p = self._premium(k, "CE")
+            self.once(f"READY_{window}_CALL",
+                      f"⚠️ GET READY: possible BUY CALL\n"
+                      f"Nifty {ltp:.0f} is {gap_text(up - ltp)} the trigger {up:.0f}.\n"
+                      f"If a 5-min candle closes above {up:.0f}, I'll say ENTER.\n"
+                      f"Likely option: NIFTY {exp} {k} CE, 1 lot. Premium now ≈ {money(p)}.\n"
+                      f"Open Groww and keep the order ready. Don't buy yet.")
+        if put_ok and dn < ltp <= dn + self.cfg.ready_dist:
+            k = self._strike(dn, "PUT", exp_day)
+            p = self._premium(k, "PE")
+            self.once(f"READY_{window}_PUT",
+                      f"⚠️ GET READY: possible BUY PUT\n"
+                      f"Nifty {ltp:.0f} is {gap_text(ltp - dn)} the trigger {dn:.0f}.\n"
+                      f"If a 5-min candle closes below {dn:.0f}, I'll say ENTER.\n"
+                      f"Likely option: NIFTY {exp} {k} PE, 1 lot. Premium now ≈ {money(p)}.\n"
+                      f"Open Groww and keep the order ready. Don't buy yet.")
+
+        # ENTER NOW (checked once per newly closed 5-min candle inside the window)
+        key = last_idx.isoformat()
+        w_start = AM_START if window == "AM" else PM_START
+        if key != st.last_eval and last_idx.time() >= w_start:
+            st.last_eval = key
+            if last_close >= up:
+                self._try_enter(st, now, "CALL", window, label, hi, lo, last_close, ltp,
+                                last_ema, call_ok, vix_last, vix_chg, last_idx)
+            elif last_close <= dn:
+                self._try_enter(st, now, "PUT", window, label, hi, lo, last_close, ltp,
+                                last_ema, put_ok, vix_last, vix_chg, last_idx)
+        self.save()
+
+    # ---------- ranges
+    def _build_ranges(self, st, t, today, last_close, last_ema, vix_last, vix_chg) -> None:
+        trend = "above" if last_close > last_ema else "below"
+        if st.or_high is None and t >= OR_END:
+            orc = rows_between(today, OR_START, OR_END)
+            if len(orc) >= 5:
+                st.or_high, st.or_low = float(orc["High"].max()), float(orc["Low"].min())
+                self._announce(st, "AM", "Opening range (9:15-9:45)", st.or_high, st.or_low,
+                               trend, last_ema, vix_last, vix_chg, "11:30 AM")
+        if st.mid_high is None and t >= MID_END:
+            mid = rows_between(today, MID_START, MID_END)
+            if len(mid) >= 12:
+                st.mid_high, st.mid_low = float(mid["High"].max()), float(mid["Low"].min())
+                if not st.entered and not st.done:
+                    self._announce(st, "PM", "Midday range (11:30-1:00)", st.mid_high, st.mid_low,
+                                   trend, last_ema, vix_last, vix_chg, "2:30 PM")
+
+    def _announce(self, st, window, title, hi, lo, trend, ema, vix_last, vix_chg, until) -> None:
+        b = self.cfg.buffer
+        self.once(f"RANGE_{window}",
+                  f"📊 {title} set\n"
+                  f"High {hi:.0f} | Low {lo:.0f} | Width {hi - lo:.0f} pts\n"
+                  f"CALL trigger: 5-min close above {hi + b:.0f}\n"
+                  f"PUT trigger: 5-min close below {lo - b:.0f}\n"
+                  f"Nifty is {trend} its 20-EMA ({ema:.0f}) | {fmt_vix(vix_last, vix_chg)}\n"
+                  f"Watching until {until}. I'll warn you before any entry.")
+
+    # ---------- entry
+    def _try_enter(self, st, now, side, window, label, hi, lo, close, ltp, ema, ok,
+                   vix_last, vix_chg, candle_idx) -> None:
+        level = hi if side == "CALL" else lo
+        past = (close - hi) if side == "CALL" else (lo - close)
+        word = "above" if side == "CALL" else "below"
+        if past > self.cfg.max_chase:
+            self.once(f"CHASE_{window}_{side}",
+                      f"🏃 Nifty closed {past:.0f} pts {word} the {label} in one go ({close:.0f}). "
+                      f"Too late to chase. No entry on this move.")
+            return
+        if not ok:
+            reasons = []
+            if side == "CALL" and close <= ema:
+                reasons.append(f"Nifty below 20-EMA {ema:.0f}")
+            if side == "PUT" and close >= ema:
+                reasons.append(f"Nifty above 20-EMA {ema:.0f}")
+            if vix_chg is not None and side == "CALL" and vix_chg > self.cfg.vix_max_rise_call:
+                reasons.append(f"VIX rising {vix_chg:+.1f}%")
+            if vix_chg is not None and side == "PUT" and vix_chg < -self.cfg.vix_max_fall_put:
+                reasons.append(f"VIX falling {vix_chg:+.1f}%")
+            self.once(f"CONFLICT_{window}_{side}",
+                      f"🚫 Breakout {word} the {label} at {close:.0f}, but signals conflict "
+                      f"({', '.join(reasons) or 'filters disagree'}). No trade.")
+            return
+
+        exp, exp_day = self._expiry(now)
+        opt = "CE" if side == "CALL" else "PE"
+        strike = self._strike(ltp, side, exp_day)
+        prem = self._premium(strike, opt)
+        sl = prem - self.cfg.sl_pts if prem else None
+        tgt = prem + self.cfg.tgt_pts if prem else None
+        st.entered = True
+        st.trade = {
+            "side": side, "opt": opt, "strike": strike, "expiry": exp, "level": level,
+            "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt,
+            "candle": candle_idx.isoformat(), "near_tgt": False, "near_sl": False,
+        }
+        if prem:
+            price_lines = (f"Premium ≈ {money(prem)} → Stop {money(sl)} | Target {money(tgt)}\n"
+                           f"(Use your real fill: stop = fill − {self.cfg.sl_pts:.1f}, "
+                           f"target = fill + {self.cfg.tgt_pts:.1f})")
+        else:
+            price_lines = (f"Premium: read it in Groww. Stop = fill − {self.cfg.sl_pts:.1f}, "
+                           f"Target = fill + {self.cfg.tgt_pts:.1f}")
+        self.n.send(
+            f"✅ ENTER NOW: BUY {side}\n"
+            f"Option: NIFTY {exp} {strike} {opt}, 1 lot ({self.cfg.lot} qty)\n"
+            f"Why: 5-min close {close:.0f} {word} the {label} ({level:.0f}); "
+            f"Nifty {'above' if side == 'CALL' else 'below'} 20-EMA {ema:.0f}; {fmt_vix(vix_last, vix_chg)}\n"
+            f"{price_lines}\n"
+            f"Set Groww Safe Exit: +₹{self.cfg.target:.0f} / −₹{self.cfg.risk:.0f}.\n"
+            f"Exit early if a 5-min candle closes back {'below' if side == 'CALL' else 'above'} {level:.0f}.\n"
+            f"Hard exit 2:45 PM. Check the live premium before buying; skip if it has already run away."
+        )
+
+    # ---------- trade management
+    def _close(self, st, text: str) -> None:
+        self.n.send(text)
+        st.done = True
+
+    def _manage(self, st, now, ltp, last_idx, last_close) -> None:
+        tr, t = st.trade, now.time()
+        name = f"{tr['strike']} {tr['opt']}"
+        if t >= HARD_EXIT:
+            self._close(st, f"⏰ 2:45 PM: exit {name} now at market, whatever the P&L. Done for today.")
+            return
+        if t >= EXIT_WARN:
+            self.once("EXIT_WARN", f"⏰ 2:40 PM: get ready to exit {name}. Hard exit at 2:45.")
+
+        prem = self._premium(tr["strike"], tr["opt"]) if tr["entry_prem"] else None
+        if prem is not None:
+            if prem >= tr["tgt_prem"]:
+                self._close(st, f"🎯 TARGET: {name} ≈ {money(prem)} (alert price {money(tr['entry_prem'])}). "
+                                f"Sell now if Safe Exit hasn't already. Done for today.")
+                return
+            if prem <= tr["sl_prem"]:
+                self._close(st, f"🛑 STOP: {name} ≈ {money(prem)}. Exit now if Safe Exit hasn't already. "
+                                f"Done for today, no re-entry.")
+                return
+        else:
+            move = (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
+            need_t = self.cfg.tgt_pts / self.cfg.delta_est
+            need_s = self.cfg.sl_pts / self.cfg.delta_est
+            if move >= need_t and not tr["near_tgt"]:
+                tr["near_tgt"] = True
+                self.n.send(f"🎯 Nifty has moved {move:+.0f} pts your way. {name} is probably near "
+                            f"+₹{self.cfg.tgt_pts:.1f} (+₹{self.cfg.target:.0f}). Check Groww and book it.")
+            if move <= -need_s and not tr["near_sl"]:
+                tr["near_sl"] = True
+                self.n.send(f"🛑 Nifty has moved {move:+.0f} pts against you. {name} is probably near your "
+                            f"stop. Check Groww and exit if it's hit. No re-entry today.")
+
+        key = last_idx.isoformat()
+        if key != st.last_eval and key > tr["candle"]:
+            st.last_eval = key
+            broken = last_close < tr["level"] if tr["side"] == "CALL" else last_close > tr["level"]
+            if broken:
+                word = "below" if tr["side"] == "CALL" else "above"
+                self._close(st, f"❌ SETUP BROKEN: 5-min close {last_close:.0f} is back {word} "
+                                f"{tr['level']:.0f}. Exit {name} now. Done for today.")
+
+
+# ================================================================ commands
+def setup_logging() -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(levelname)s %(message)s",
+        handlers=[logging.FileHandler(HERE / "nifty_watcher.log", encoding="utf-8"),
+                  logging.StreamHandler(sys.stdout)],
+    )
+
+
+def cmd_get_chat_id(cfg: Config) -> None:
+    if not cfg.token:
+        sys.exit("Put TELEGRAM_BOT_TOKEN in config.env first.")
+    r = requests.get(f"https://api.telegram.org/bot{cfg.token}/getUpdates", timeout=10).json()
+    found = False
+    for upd in r.get("result", []):
+        msg = upd.get("message") or upd.get("channel_post") or {}
+        chat = msg.get("chat") or {}
+        if chat:
+            found = True
+            print(f"chat id: {chat.get('id')}   ({chat.get('first_name') or chat.get('title')})")
+    if not found:
+        print("No messages yet. Open your bot in Telegram, tap Start, send 'hi', then run this again.")
+
+
+def cmd_test(cfg: Config) -> None:
+    now = datetime.now(IST)
+    src = YahooSource()
+    c5 = src.candles_5m(now)
+    ltp = src.last_price()
+    vl, vp = src.vix(now.date())
+    nse = NSEOptions() if cfg.use_nse else None
+    exp = nse.expiry() if nse else None
+    atm = int(round((ltp or 0) / cfg.step) * cfg.step) if ltp else None
+    ce = nse.premium(atm, "CE") if (nse and atm) else None
+    last_candle = c5.index[-1].strftime("%d-%b %H:%M") if not c5.empty else "none"
+    text = (f"✅ Nifty Watcher test ({now:%d-%b %H:%M} IST)\n"
+            f"Nifty last: {ltp if ltp else 'n/a'} | last 5-min candle: {last_candle}\n"
+            f"{fmt_vix(vl, pct(vl, vp))}\n"
+            f"NSE option chain: {'OK, expiry ' + exp + f', {atm} CE ≈ ' + money(ce) if exp else 'not reachable (alerts still work)'}\n"
+            f"Risk ₹{cfg.risk:.0f} = {cfg.sl_pts:.1f} premium pts | Target ₹{cfg.target:.0f} = "
+            f"{cfg.tgt_pts:.1f} pts | Lot {cfg.lot}")
+    Notifier(cfg).send(text)
+
+
+def cmd_replay(cfg: Config, day_str: str, send: bool) -> None:
+    import yfinance as yf
+    d = date.fromisoformat(day_str)
+    c5_all = to_ist(yf.Ticker(YahooSource.NIFTY).history(period="60d", interval="5m", auto_adjust=False))
+    c5_all = c5_all[[idx.date() <= d for idx in c5_all.index]]
+    day_rows = rows_on(c5_all, d)
+    if day_rows.empty:
+        sys.exit(f"No 5-min data for {d}. Yahoo keeps about 60 days of 5-min candles; pick a trading day.")
+    vix = to_ist(yf.Ticker(YahooSource.VIX).history(period="6mo", interval="1d", auto_adjust=False))
+    v_day = rows_on(vix, d)
+    v_prev = vix[[idx.date() < d for idx in vix.index]]
+    vl = float(v_day["Close"].iloc[-1]) if not v_day.empty else None
+    vp = float(v_prev["Close"].iloc[-1]) if not v_prev.empty else None
+    print(f"Replaying {d} ({len(day_rows)} candles). VIX uses that day's close. No option premiums in replay.")
+    eng = Engine(cfg, Notifier(cfg, dry=not send), nse=None, state_dir=Path(tempfile.mkdtemp()), persist=False)
+    for idx in day_rows.index:
+        now = idx + CANDLE + timedelta(seconds=5)
+        closed = c5_all[[i + CANDLE <= now for i in c5_all.index]]
+        eng.step(now, closed, float(day_rows.loc[idx, "Close"]), vl, vp)
+    print("Replay finished.")
+
+
+UNTIL_CLOSE_END = dtime(14, 50)  # cloud mode stops here (GitHub jobs are limited to 6 hours)
+
+
+def cmd_live(cfg: Config, until_close: bool = False) -> None:
+    src = YahooSource()
+    nse = NSEOptions() if cfg.use_nse else None
+    notifier = Notifier(cfg)
+    eng = Engine(cfg, notifier, nse, state_dir=HERE / "state")
+    log.info("Nifty Watcher running. Alerts go to Telegram chat %s.", cfg.chat_id or "(console)")
+    started_today: Optional[date] = None
+    while True:
+        now = datetime.now(IST)
+        if until_close:  # one-day mode for GitHub Actions: stop when there's nothing left to watch
+            if now.weekday() >= 5:
+                log.info("Weekend: nothing to watch.")
+                return
+            if now.time() >= UNTIL_CLOSE_END:
+                log.info("Session over for today.")
+                return
+            if eng.st and eng.st.day == now.date().isoformat() and eng.st.done:
+                log.info("Done for today (trade finished or no setup).")
+                return
+        if now.weekday() < 5 and SESSION_START <= now.time() <= SESSION_END:
+            if started_today != now.date():
+                started_today = now.date()
+                notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
+                              f"Opening range at 9:45, then I'll alert you if a setup forms.")
+            try:
+                c5 = src.candles_5m(now)
+                ltp = src.last_price()
+                vl, vp = src.vix(now.date())
+                eng.step(now, c5, ltp, vl, vp)
+            except Exception:  # noqa: BLE001 - never crash the loop
+                log.exception("Tick failed; will retry next minute")
+            wait = cfg.poll - (time.time() % cfg.poll) + 3
+            time.sleep(wait)
+        else:
+            time.sleep(30)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Read-only Nifty 50 intraday alert bot (Telegram).")
+    ap.add_argument("--config", default=str(HERE / "config.env"))
+    ap.add_argument("--get-chat-id", action="store_true", help="print your Telegram chat id")
+    ap.add_argument("--test", action="store_true", help="check data sources and send a test message")
+    ap.add_argument("--replay", metavar="YYYY-MM-DD", help="replay a past trading day")
+    ap.add_argument("--send", action="store_true", help="with --replay: also send replay alerts to Telegram")
+    ap.add_argument("--until-close", action="store_true",
+                    help="watch today only and exit by 2:50 PM (for GitHub Actions / cloud runs)")
+    args = ap.parse_args()
+
+    setup_logging()
+    cfg = load_config(Path(args.config))
+    if args.get_chat_id:
+        cmd_get_chat_id(cfg)
+    elif args.test:
+        cmd_test(cfg)
+    elif args.replay:
+        cmd_replay(cfg, args.replay, args.send)
+    else:
+        cmd_live(cfg, until_close=args.until_close)
+
+
+if __name__ == "__main__":
+    main()

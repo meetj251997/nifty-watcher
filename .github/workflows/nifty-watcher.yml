@@ -1,0 +1,33 @@
+name: Nifty Watcher
+
+on:
+  schedule:
+    - cron: "35 3 * * 1-5"   # 9:05 AM IST, Monday-Friday (GitHub uses UTC)
+  workflow_dispatch:          # lets you run it by hand from the Actions tab
+    inputs:
+      mode:
+        description: "test = send a test message now, live = watch the market now"
+        type: choice
+        options: [test, live]
+        default: test
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run Nifty Watcher
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ "${{ github.event.inputs.mode }}" = "test" ]; then
+            python nifty_watcher.py --test
+          else
+            python nifty_watcher.py --until-close
+          fi

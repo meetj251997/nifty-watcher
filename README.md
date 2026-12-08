@@ -1,1 +1,116 @@
-# nifty-watcher
+# Nifty Watcher
+
+A read-only bot that watches Nifty 50 every minute during market hours and messages you on Telegram when a trade setup is forming. It never logs in to Groww or any broker, and it never places orders. You still place the trade in Groww yourself.
+
+## What you'll get on Telegram
+
+| Time | Message |
+|---|---|
+| 9:15 | 🟢 Bot is on for today |
+| 9:45 | 📊 Opening range set, with the CALL and PUT trigger levels |
+| Any time to 11:30 | ⚠️ **GET READY**: Nifty is close to a trigger. Open Groww, keep the order ready, don't buy yet |
+| | ✅ **ENTER NOW**: a 5-min candle closed past the trigger. Option, strike, approx premium, stop and target |
+| | ⏸ / 🚫 / 🏃 No trade: range too narrow or wide, signals conflict, or the move is too late to chase |
+| 1:00 | 📊 Midday range set (only if there was no morning trade) |
+| 1:00–2:30 | Same GET READY / ENTER NOW alerts for the afternoon |
+| After entry | 🎯 target, 🛑 stop, ❌ setup broken (exit now), ⏰ 2:40 warning and 2:45 hard exit |
+| No setup | 🛑 "No trade today" |
+
+**It gives at most one ENTER per day.** After an entry it only manages that trade.
+
+## The rules it follows
+
+- **Opening range** = high and low of 9:15–9:45. **Midday range** = high and low of 11:30–1:00.
+- **CALL** when a 5-min candle closes at least 5 pts above the range high, Nifty is above its 20-EMA (5-min), and India VIX isn't up more than 3% on the day.
+- **PUT** when a 5-min candle closes at least 5 pts below the range low, Nifty is below its 20-EMA, and VIX isn't down more than 3%.
+- If the filters disagree, it's **no trade**. If the breakout candle is already more than 35 pts past the range, it **doesn't chase**.
+- **Strike:** 1 strike ITM (expiry day always ITM). **Size:** 1 lot (65).
+- **Stop** = premium − 7.7 (−₹500). **Target** = premium + 7.7 (+₹500). **Hard exit** 2:45 PM.
+- **Exit early** if a 5-min candle closes back inside the range.
+
+You can change every number in `config.env`.
+
+## Free cloud setup from your phone (no laptop needed)
+
+GitHub Actions runs the bot on GitHub's servers every weekday at 9:05 AM IST and stops it by 2:50 PM. It's free in a **public** repository. Your Telegram token goes into GitHub **Secrets**, so it stays hidden even though the code is public.
+
+1. **Telegram:** create the bot with @BotFather and copy the token. Open your bot and tap **Start**. Then open **@userinfobot**, tap Start, and copy your **Id** number (that's your chat id).
+2. **GitHub** (in Chrome on your phone, tap ⋮ → tick **Desktop site**): New repository → name `nifty-watcher` → **Public** → tick "Add a README file" → Create.
+3. **Add file → Upload files** → upload `nifty_watcher.py` and `requirements.txt` → Commit changes.
+4. **Add file → Create new file** → name it `.github/workflows/nifty-watcher.yml` (type the slashes) → paste the contents of that file from this folder → Commit changes.
+5. **Settings → Secrets and variables → Actions → New repository secret**, twice:
+   - `TELEGRAM_BOT_TOKEN` = your BotFather token
+   - `TELEGRAM_CHAT_ID` = your Id number
+6. **Actions** tab → **Nifty Watcher** → **Run workflow** → mode `test` → Run. A test message should arrive on Telegram within about a minute.
+
+After that it starts by itself every weekday at 9:05 AM. Notes:
+- GitHub sometimes starts scheduled runs 5–30 minutes late. The bot still builds the 9:15–9:45 range from history, so a late start is fine.
+- If the repository has no activity for 60 days, GitHub pauses scheduled runs and emails you; one tap on "Enable workflow" turns it back on.
+- To watch the market right now (e.g. mid-day), use Run workflow with mode `live`.
+- NSE often blocks cloud servers, so premiums may show "check Groww". The alerts still work.
+
+## Setup on a laptop (alternative, about 15 minutes)
+
+### 1. Create your Telegram bot
+1. In Telegram, open **@BotFather**, send `/newbot`, and pick a name, e.g. "Meet Nifty Watcher".
+2. Copy the **token** it gives you.
+3. Open your new bot, tap **Start**, and send it "hi".
+
+### 2. Install
+You need Python 3.9 or newer.
+```bash
+cd nifty_watcher
+pip install -r requirements.txt
+```
+(Windows: use `py -m pip install -r requirements.txt`, and `py` instead of `python` below.)
+
+### 3. Configure
+1. Copy `config.env.example` to `config.env`.
+2. Paste the token after `TELEGRAM_BOT_TOKEN=`.
+3. Run `python nifty_watcher.py --get-chat-id` and paste the number after `TELEGRAM_CHAT_ID=`.
+
+### 4. Test
+```bash
+python nifty_watcher.py --test
+```
+You should get a Telegram message showing the Nifty price, VIX, and whether NSE premiums are reachable.
+
+See how it would have alerted on a past day (Yahoo keeps about 60 days of 5-min data):
+```bash
+python nifty_watcher.py --replay 2026-12-07
+```
+Add `--send` to receive the replay alerts on Telegram too.
+
+### 5. Run it every trading day
+```bash
+python nifty_watcher.py
+```
+Leave it running. It wakes at 9:14 AM IST on weekdays, stops at 3:00 PM, and waits for the next day by itself. Your computer must stay on and awake:
+
+- **Mac:** `caffeinate -i python3 nifty_watcher.py` stops the Mac sleeping while it runs.
+- **Windows:** Settings → System → Power → set "Sleep" to Never while plugged in.
+- **Server (most reliable):** a small Linux VPS. Copy the folder there and create `/etc/systemd/system/nifty-watcher.service`:
+  ```ini
+  [Unit]
+  Description=Nifty Watcher
+  After=network-online.target
+
+  [Service]
+  WorkingDirectory=/home/YOURUSER/nifty_watcher
+  ExecStart=/usr/bin/python3 /home/YOURUSER/nifty_watcher/nifty_watcher.py
+  Restart=always
+
+  [Install]
+  WantedBy=multi-user.target
+  ```
+  Then run `sudo systemctl enable --now nifty-watcher`. If it restarts mid-day, it remembers today's alerts (the `state/` folder) and won't send a second entry.
+
+## Limits
+
+- **Data delay:** Yahoo's free data can lag about a minute. Always confirm the price in Groww before buying.
+- **Premiums:** read from NSE's public option chain when NSE allows it. NSE sometimes blocks scripts; then the alerts say "check Groww", and target/stop alerts are estimated from the Nifty move.
+- **Holidays:** if there's no data by 9:40 it tells you, and stops for the day at 10:15.
+- **Expiry dates:** taken from NSE when reachable, otherwise the next Tuesday (holiday shifts aren't handled in that fallback).
+- **No guarantee:** these are mechanical rules, not a prediction. Many breakouts fail; that's what the stop is for. Watch it for **3–5 days without trading** (paper trade) before you put money on its alerts.
+
+Logs are written to `nifty_watcher.log`.
