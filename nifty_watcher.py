@@ -708,7 +708,7 @@ def cmd_test(cfg: Config) -> None:
     ce = nse.premium(atm, "CE") if (nse and atm) else None
     last_candle = c5.index[-1].strftime("%d-%b %H:%M") if not c5.empty else "none"
     text = (f"✅ Nifty Watcher test ({now:%d-%b %H:%M} IST)\n"
-            f"Nifty last: {ltp if ltp else 'n/a'} | last 5-min candle: {last_candle}\n"
+            f"Nifty last: {f'{ltp:.2f}' if ltp else 'n/a'} | last 5-min candle: {last_candle}\n"
             f"{fmt_vix(vl, pct(vl, vp))}\n"
             f"NSE option chain: {'OK, expiry ' + exp + f', {atm} CE ≈ ' + money(ce) if exp else 'not reachable (alerts still work)'}\n"
             f"Risk ₹{cfg.risk:.0f} = {cfg.sl_pts:.1f} premium pts | Target ₹{cfg.target:.0f} = "
