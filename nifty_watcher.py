@@ -162,19 +162,23 @@ class Notifier:
             print("\n" + text + "\n" + "-" * 40)
             return
         url = f"https://api.telegram.org/bot{self.cfg.token}/sendMessage"
-        for attempt in range(3):
-            try:
-                r = requests.post(
-                    url,
-                    data={"chat_id": self.cfg.chat_id, "text": text, "disable_web_page_preview": True},
-                    timeout=10,
-                )
-                if r.ok:
-                    return
-                log.warning("Telegram error %s: %s", r.status_code, r.text[:200])
-            except requests.RequestException as exc:
-                log.warning("Telegram send failed (%s), retrying", exc)
-            time.sleep(2)
+        # TELEGRAM_CHAT_ID can hold several ids separated by commas (you, a friend, a group)
+        for chat_id in [c.strip() for c in self.cfg.chat_id.split(",") if c.strip()]:
+            for attempt in range(3):
+                try:
+                    r = requests.post(
+                        url,
+                        data={"chat_id": chat_id, "text": text, "disable_web_page_preview": True},
+                        timeout=10,
+                    )
+                    if r.ok:
+                        break
+                    log.warning("Telegram error for %s: %s %s", chat_id, r.status_code, r.text[:200])
+                    if r.status_code in (400, 403):
+                        break  # e.g. that person hasn't tapped Start on the bot yet
+                except requests.RequestException as exc:
+                    log.warning("Telegram send to %s failed (%s), retrying", chat_id, exc)
+                time.sleep(2)
 
 
 # ================================================================ market data
