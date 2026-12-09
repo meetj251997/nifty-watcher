@@ -292,6 +292,10 @@ class NSEOptions:
                 leg = item.get(side) or {}
                 if leg.get("lastPrice") not in (None, 0, 0.0):
                     row[side] = float(leg["lastPrice"])
+                try:
+                    row[f"{side}_OI"] = float(leg.get("openInterest") or 0)
+                except (TypeError, ValueError):
+                    pass
         if not rows:
             return None
         return {"expiry": nearest, "rows": rows}
@@ -336,6 +340,22 @@ class NSEOptions:
         ch = self.chain()
         return ch["expiry"] if ch else None
 
+    def fii_dii(self) -> Optional[dict]:
+        """Previous session's FII and DII net cash flows in ₹ crore (best effort)."""
+        try:
+            out: dict = {}
+            for row in self._get("/api/fiidiiTradeReact", {}) or []:
+                cat = str(row.get("category", "")).upper()
+                net = float(str(row.get("netValue", "0")).replace(",", ""))
+                if cat.startswith("FII"):
+                    out["fii"], out["date"] = net, row.get("date", "")
+                elif cat.startswith("DII"):
+                    out["dii"] = net
+            return out if "fii" in out else None
+        except Exception as exc:  # noqa: BLE001
+            log.info("FII/DII data unavailable (%s)", exc)
+            return None
+
 
 class MorningBias:
     """Reads today's direction from bias.json, written each morning by the news brief.
@@ -376,6 +396,204 @@ def bias_url_default() -> str:
 
 BIAS_TEXT = {"CALL": "CALLS only", "PUT": "PUTS only", "BOTH": "calls or puts (the chart decides)",
              "NONE": "skip today"}
+VERDICT = {"CALL": "CALLS ONLY", "PUT": "PUTS ONLY", "BOTH": "CALLS OR PUTS", "NONE": "SKIP TODAY"}
+ICON = {1: "🟢", -1: "🔴", 0: "⚪", None: "❔"}
+
+
+def combine_allow(a: str, b: str) -> str:
+    """Both sources must agree: NONE wins, BOTH defers to the other, CALL vs PUT is a conflict."""
+    if "NONE" in (a, b):
+        return "NONE"
+    if a == "BOTH":
+        return b
+    if b == "BOTH":
+        return a
+    return a if a == b else "NONE"
+
+
+class MarketContext:
+    """The bot's own pre-market check, done once a day after the first 5-minute candle.
+
+    Looks at US and Asian markets, crude oil, India VIX, FII/DII flows, yesterday's Nifty candle,
+    today's gap, the option chain (PCR and OI walls) and the event calendar in events.json,
+    then allows CALL, PUT, BOTH or NONE (skip the day).
+    """
+
+    US = {"S&P 500": "^GSPC", "Nasdaq": "^IXIC"}
+    ASIA = {"Nikkei": "^N225", "Hang Seng": "^HSI", "Kospi": "^KS11"}
+    CRUDE = "BZ=F"
+
+    def __init__(self, nse: Optional["NSEOptions"], events_path: Path, yf_module=None):
+        self.nse = nse
+        self.events_path = events_path
+        self._yf = yf_module
+        self.day: Optional[date] = None
+        self.result: Optional[dict] = None
+        self.tries = 0
+
+    @property
+    def yf(self):
+        if self._yf is None:
+            import yfinance as yf
+            self._yf = yf
+        return self._yf
+
+    def get(self, now: datetime, c5: pd.DataFrame) -> Optional[dict]:
+        if self.day != now.date():
+            self.day, self.result, self.tries = now.date(), None, 0
+        if self.result is not None or self.tries >= 3:
+            return self.result
+        if rows_on(c5, now.date()).empty:
+            return None  # wait for the first 5-minute candle so today's gap is known
+        self.tries += 1
+        try:
+            self.result = self.evaluate(now, c5)
+        except Exception:  # noqa: BLE001
+            log.exception("Market check failed")
+        return self.result
+
+    # ---- data helpers (each returns None when data is missing)
+    def _closes(self, symbol: str) -> pd.Series:
+        df = self.yf.Ticker(symbol).history(period="10d", interval="1d", auto_adjust=False)
+        if df is None or df.empty:
+            return pd.Series(dtype=float)
+        return df["Close"].dropna()
+
+    def _change(self, symbol: str, must_be_on: Optional[date] = None) -> Optional[float]:
+        try:
+            c = self._closes(symbol)
+            if len(c) < 2 or (must_be_on and c.index[-1].date() != must_be_on):
+                return None
+            return float((c.iloc[-1] / c.iloc[-2] - 1) * 100)
+        except Exception as exc:  # noqa: BLE001
+            log.info("No data for %s (%s)", symbol, exc)
+            return None
+
+    def _vix_yesterday(self, today: date) -> Optional[float]:
+        try:
+            c = self._closes("^INDIAVIX")
+            c = c[[i.date() < today for i in c.index]]
+            return float((c.iloc[-1] / c.iloc[-2] - 1) * 100) if len(c) >= 2 else None
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _events(self, today: date) -> list:
+        try:
+            items = json.loads(self.events_path.read_text(encoding="utf-8"))
+            return [e for e in items if e.get("date") == today.isoformat()]
+        except Exception:  # noqa: BLE001
+            return []
+
+    @staticmethod
+    def _vote(x: Optional[float], up: float, down: float) -> Optional[int]:
+        if x is None:
+            return None
+        return 1 if x >= up else -1 if x <= down else 0
+
+    # ---- the check itself
+    def evaluate(self, now: datetime, c5: pd.DataFrame) -> dict:
+        today = now.date()
+        pc = lambda x: "n/a" if x is None else f"{x:+.1f}%"  # noqa: E731
+        avg = lambda xs: (sum(xs) / len(xs)) if xs else None  # noqa: E731
+        f: list[tuple[Optional[int], str]] = []
+
+        us = {k: self._change(sym) for k, sym in self.US.items()}
+        f.append((self._vote(avg([x for x in us.values() if x is not None]), 0.5, -0.5),
+                  "US last night: " + ", ".join(f"{k} {pc(x)}" for k, x in us.items())))
+
+        asia = {k: self._change(sym, must_be_on=today) for k, sym in self.ASIA.items()}
+        f.append((self._vote(avg([x for x in asia.values() if x is not None]), 0.5, -0.5),
+                  "Asia today: " + ", ".join(f"{k} {pc(x)}" for k, x in asia.items())))
+
+        crude = self._change(self.CRUDE)
+        f.append((self._vote(None if crude is None else -crude, 2, -2), f"Brent crude {pc(crude)}"))
+
+        vix_y = self._vix_yesterday(today)
+        f.append((self._vote(None if vix_y is None else -vix_y, 5, -5), f"India VIX yesterday {pc(vix_y)}"))
+
+        flows = self.nse.fii_dii() if self.nse else None
+        if flows:
+            dii = f", DII {flows.get('dii', 0):+,.0f} cr" if "dii" in flows else ""
+            f.append((self._vote(flows["fii"], 1000, -1000),
+                      f"FII {flows['fii']:+,.0f} cr{dii} ({flows.get('date', '')})"))
+        else:
+            f.append((None, "FII/DII: n/a"))
+
+        prev = c5[[i.date() < today for i in c5.index]]
+        days = sorted({i.date() for i in prev.index})
+        yc = None
+        if days:
+            y = prev[[i.date() == days[-1] for i in prev.index]]
+            yh, yl, yc = float(y["High"].max()), float(y["Low"].min()), float(y["Close"].iloc[-1])
+            pos = (yc - yl) / (yh - yl) if yh > yl else 0.5
+            ref_day = days[-4] if len(days) >= 4 else days[0]
+            ref = prev[[i.date() == ref_day for i in prev.index]]
+            c_ref = float(ref["Close"].iloc[-1])
+            where = "near its high" if pos >= 0.7 else "near its low" if pos <= 0.3 else "mid-range"
+            trend = "up" if yc > c_ref else "down"
+            vote = 1 if (pos >= 0.7 and yc > c_ref) else -1 if (pos <= 0.3 and yc < c_ref) else 0
+            f.append((vote, f"Yesterday: closed {where} at {yc:,.0f}, 3-day trend {trend}"))
+        else:
+            f.append((None, "Yesterday's candle: n/a"))
+
+        todays = rows_on(c5, today)
+        gap = None
+        if yc and not todays.empty:
+            gap = (float(todays["Open"].iloc[0]) / yc - 1) * 100
+        f.append((self._vote(gap, 0.25, -0.25), f"Gap at open {'n/a' if gap is None else f'{gap:+.2f}%'}"))
+
+        chain = self.nse.chain() if self.nse else None
+        if chain:
+            rows = chain["rows"]
+            ce = sum(r.get("CE_OI", 0) for r in rows.values())
+            pe = sum(r.get("PE_OI", 0) for r in rows.values())
+            pcr = pe / ce if ce else None
+            res = max(rows, key=lambda k: rows[k].get("CE_OI", 0))
+            sup = max(rows, key=lambda k: rows[k].get("PE_OI", 0))
+            f.append((self._vote(pcr, 1.2, 0.8),
+                      f"PCR {'n/a' if pcr is None else f'{pcr:.2f}'} | OI resistance {res:,} / support {sup:,}"))
+        else:
+            f.append((None, "Option chain: n/a"))
+
+        events = self._events(today)
+        exp = self.nse.expiry() if self.nse else None
+        is_expiry = (exp.lower() == now.strftime("%d-%b-%Y").lower()) if exp else now.weekday() == 1
+
+        bull = sum(1 for v, _ in f if v == 1)
+        bear = sum(1 for v, _ in f if v == -1)
+        score = bull - bear
+        reasons = [f"event: {e.get('event', '?')}" for e in events if str(e.get("action", "")).upper() == "SKIP"]
+        if gap is not None and abs(gap) >= 1.0:
+            reasons.append(f"gap {gap:+.2f}% is too big")
+        if vix_y is not None and vix_y >= 8:
+            reasons.append(f"VIX jumped {vix_y:+.1f}% yesterday")
+        if bull >= 3 and bear >= 3:
+            reasons.append(f"signals conflict ({bull} up vs {bear} down)")
+        if reasons:
+            allow = "NONE"
+        elif score >= 2 and bear <= 1:
+            allow = "CALL"
+        elif score <= -2 and bull <= 1:
+            allow = "PUT"
+        else:
+            allow = "BOTH"
+        if allow == "BOTH" and is_expiry:
+            allow = "NONE"
+            reasons.append("expiry day without a clear direction")
+
+        lines = [f"🧭 Market check, {now:%a %d %b} ({now:%H:%M})", f"Today: {VERDICT[allow]}"]
+        lines += [f"{ICON[v]} {t}" for v, t in f]
+        if events:
+            lines.append("📅 " + "; ".join(str(e.get("event", "")) for e in events))
+        lines.append(f"Score {score:+d} ({bull} 🟢 vs {bear} 🔴)")
+        if reasons:
+            lines.append("⛔ Skip because: " + "; ".join(reasons))
+        elif allow == "BOTH":
+            lines.append("No clear tilt: both directions allowed, the chart decides.")
+        else:
+            lines.append(f"I'll only send ENTER for {BIAS_TEXT[allow]}.")
+        note = "; ".join(reasons) if reasons else f"market check score {score:+d}"
+        return {"allow": allow, "note": note[:200], "message": "\n".join(lines), "score": score}
 
 
 # ================================================================ helpers
@@ -429,8 +647,9 @@ class DayState:
 class Engine:
     def __init__(self, cfg: Config, notifier: Notifier, nse: Optional[NSEOptions],
                  state_dir: Path, persist: bool = True, bias: Optional[MorningBias] = None,
-                 results_path: Optional[Path] = None):
+                 results_path: Optional[Path] = None, context: Optional[MarketContext] = None):
         self.cfg = cfg
+        self.context = context
         self.results_path = results_path
         self.mem_rows: list[dict] = []  # used when there is no results file
         self.n = notifier
@@ -440,10 +659,24 @@ class Engine:
         self.bias = bias
         self.st: Optional[DayState] = None
 
-    def _bias(self, day: date) -> dict:
-        if not self.bias:
+    def _bias(self, now: datetime, c5: pd.DataFrame) -> dict:
+        """Today's allowed direction: the bot's market check combined with Claude's brief (if any)."""
+        parts = []
+        if self.context:
+            r = self.context.get(now, c5)
+            if r:
+                parts.append(("market check", r["allow"], r["note"]))
+        if self.bias:
+            b = self.bias.get(now.date())
+            if b["source"] == "brief":
+                parts.append(("morning brief", b["allow"], b["note"]))
+        if not parts:
             return {"allow": "BOTH", "note": "", "source": "none"}
-        return self.bias.get(day)
+        allow = "BOTH"
+        for _, a, _ in parts:
+            allow = combine_allow(allow, a)
+        return {"allow": allow, "note": "; ".join(n for _, _, n in parts if n),
+                "source": " + ".join(name for name, _, _ in parts)}
 
     @staticmethod
     def _allowed(bias: dict, side: str) -> bool:
@@ -534,19 +767,21 @@ class Engine:
             self.save()
             return
 
-        # today's direction from the morning news brief
-        bias = self._bias(now.date())
-        if bias["source"] == "brief":
-            note = f"\nWhy: {bias['note']}" if bias["note"] else ""
-            if bias["allow"] == "NONE":
-                self.once("BIAS_NONE", f"⛔ Today's morning brief says SKIP TODAY.{note}\n"
-                                       f"I won't send any ENTER signal today. Done for today.")
-                self._finish_day(st, now, "SKIP", "morning brief said skip")
-                self.save()
-                return
-            self.once(f"BIAS_{bias['allow']}",
-                      f"📰 Morning brief received: {BIAS_TEXT[bias['allow']]}.{note}\n"
-                      f"I'll only send ENTER for that direction.")
+        # today's allowed direction: the bot's own market check (+ Claude's brief if it arrives)
+        bias = self._bias(now, c5)
+        if self.context and self.context.result:
+            self.once("CONTEXT", self.context.result["message"])
+        if self.bias:
+            b = self.bias.get(now.date())
+            if b["source"] == "brief":
+                self.once(f"BRIEF_{b['allow']}", f"📰 Claude's morning brief: {BIAS_TEXT[b['allow']]}."
+                          + (f"\nWhy: {b['note']}" if b["note"] else ""))
+        if bias["source"] != "none" and bias["allow"] == "NONE":
+            self.once("BIAS_NONE", f"⛔ SKIP TODAY ({bias['source']}).\nWhy: {bias['note']}\n"
+                                   f"I won't send any ENTER signal today. Done for today.")
+            self._finish_day(st, now, "SKIP", bias["note"][:120])
+            self.save()
+            return
 
         # end-of-window messages
         if t >= AM_END:
@@ -653,7 +888,7 @@ class Engine:
         word = "above" if side == "CALL" else "below"
         if not self._allowed(bias, side):
             self.once(f"BIASBLOCK_{window}_{side}",
-                      f"🚫 {side} breakout {word} the {label} at {close:.0f}, but today's morning brief "
+                      f"🚫 {side} breakout {word} the {label} at {close:.0f}, but today's {bias['source']} "
                       f"allows {BIAS_TEXT[bias['allow']]}. Not our trade. No entry.")
             return
         if past > self.cfg.max_chase:
@@ -687,7 +922,7 @@ class Engine:
             "side": side, "opt": opt, "strike": strike, "expiry": exp, "level": level,
             "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt,
             "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
-            "brief": bias["allow"] if bias["source"] == "brief" else "-",
+            "brief": bias["allow"] if bias["source"] != "none" else "-",
         }
         if prem:
             price_lines = (f"Premium ≈ {money(prem)} → Stop {money(sl)} | Target {money(tgt)}\n"
@@ -696,8 +931,8 @@ class Engine:
         else:
             price_lines = (f"Premium: read it in Groww. Stop = fill − {self.cfg.sl_pts:.1f}, "
                            f"Target = fill + {self.cfg.tgt_pts:.1f}")
-        brief_line = (f"📰 Matches today's morning brief ({BIAS_TEXT[bias['allow']]}) ✅"
-                      if bias["source"] == "brief" else "📰 No morning brief today: chart signal only.")
+        brief_line = (f"🧭 Matches today's {bias['source']} ({BIAS_TEXT[bias['allow']]}) ✅"
+                      if bias["source"] != "none" else "🧭 No market check today: chart signal only.")
         self.n.send(
             f"✅ ENTER NOW: BUY {side}  ← this is the message to act on\n"
             f"Option: NIFTY {exp} {strike} {opt}, 1 lot ({self.cfg.lot} qty)\n"
@@ -893,7 +1128,11 @@ def cmd_test(cfg: Config) -> None:
             f"NSE option chain: {'OK, expiry ' + exp + f', {atm} CE ≈ ' + money(ce) if exp else 'not reachable (alerts still work)'}\n"
             f"Risk ₹{cfg.risk:.0f} = {cfg.sl_pts:.1f} premium pts | Target ₹{cfg.target:.0f} = "
             f"{cfg.tgt_pts:.1f} pts | Lot {cfg.lot}")
-    Notifier(cfg).send(text)
+    try:
+        check = MarketContext(nse, HERE / "events.json").evaluate(now, c5)["message"]
+    except Exception as exc:  # noqa: BLE001
+        check = f"🧭 Market check failed: {exc}"
+    Notifier(cfg).send(text + "\n\n" + check)
 
 
 def cmd_replay(cfg: Config, day_str: str, send: bool) -> None:
@@ -927,7 +1166,7 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
     notifier = Notifier(cfg)
     bias_url = os.environ.get("BIAS_URL") or bias_url_default()
     eng = Engine(cfg, notifier, nse, state_dir=HERE / "state", bias=MorningBias(bias_url),
-                 results_path=HERE / "results.csv")
+                 results_path=HERE / "results.csv", context=MarketContext(nse, HERE / "events.json"))
     log.info("Nifty Watcher running. Alerts go to Telegram chat %s. Morning brief: %s",
              cfg.chat_id or "(console)", bias_url or "off")
     if until_close:  # a backup run must not watch a day that is already finished

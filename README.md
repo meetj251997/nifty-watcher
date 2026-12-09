@@ -20,7 +20,12 @@ A read-only bot that watches Nifty 50 every minute during market hours and messa
 
 ## Morning brief and paper-trade scorecard
 
-- **Morning brief (8:50 AM):** a Claude scheduled task checks news, global cues, FII/DII, VIX, the previous day's candles and option-chain levels, then writes `bias.json` (`CALL`, `PUT`, `BOTH` or `NONE`). The bot only sends ENTER in the allowed direction, and stays quiet on `NONE` days.
+- **Market check (about 9:20 AM, built into the bot):** after the first 5-minute candle the bot checks US markets (S&P 500, Nasdaq), Asian markets (Nikkei, Hang Seng, Kospi), Brent crude, yesterday's India VIX change, FII/DII flows (NSE), yesterday's Nifty candle and 3-day trend, today's gap, and the option chain (PCR, OI resistance/support). Each factor is 🟢 bullish, 🔴 bearish or ⚪ neutral:
+  - **CALLS ONLY** when the score is +2 or more with at most one 🔴; **PUTS ONLY** for the mirror image.
+  - **CALLS OR PUTS** when there's no clear tilt (the chart decides).
+  - **SKIP TODAY** on an event day in `events.json` (Budget, RBI policy), a gap of 1% or more, a VIX jump of 8% or more, strong conflict (3+ 🟢 and 3+ 🔴), or an expiry day without a clear direction.
+  - Add your own skip days to `events.json`: `{"date": "YYYY-MM-DD", "event": "what", "action": "SKIP"}`.
+- **Claude's morning brief (8:50 AM):** a news summary in the Claude app. If it can also write `bias.json`, the bot combines both: they must agree, and a CALL vs PUT disagreement means skip.
 - **Paper-trade log:** the bot records every day in `results.csv` (entry and exit premium, outcome, P&L after about ₹50 charges) and sends a 📋 summary with a running scorecard: trades, wins, losses, win rate and net P&L. Target and stop are booked at +₹500 / −₹500, the way Groww Safe Exit would. When NSE premiums aren't available, the result is estimated from the Nifty move and marked as estimated.
 
 ## The rules it follows
