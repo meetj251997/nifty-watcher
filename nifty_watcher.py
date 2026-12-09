@@ -81,7 +81,8 @@ DEFAULTS = {
     "DELTA_ESTIMATE": "0.6",        # only used when the live premium is unavailable
     "USE_NSE_PREMIUM": "1",
     "POLL_SECONDS": "60",
-    "CHARGES_RUPEES": "50",         # brokerage + taxes per round trip, used in paper results
+    "CHARGES_RUPEES": "50",
+    "SL_COMPARE": "750,1000",       # what-if SLs tracked silently for the paper scorecard         # brokerage + taxes per round trip, used in paper results
 }
 
 
@@ -106,6 +107,7 @@ class Config:
     use_nse: bool
     poll: int
     charges: float
+    sl_compare: tuple = ()
 
     @property
     def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
@@ -148,6 +150,7 @@ def load_config(path: Path) -> Config:
         use_nse=values["USE_NSE_PREMIUM"] not in ("0", "false", "False", "no"),
         poll=int(values["POLL_SECONDS"]),
         charges=float(values["CHARGES_RUPEES"]),
+        sl_compare=tuple(float(x) for x in values["SL_COMPARE"].split(",") if x.strip()),
     )
 
 
@@ -942,6 +945,9 @@ class Engine:
             "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt,
             "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
             "brief": bias["allow"] if bias["source"] != "none" else "-",
+            "variants": {str(int(x)): {"risk": x, "open": True,
+                                       "sl": tick_up(prem - x / self.cfg.lot) if prem else None}
+                         for x in self.cfg.sl_compare},
         }
         name = f"NIFTY {strike} {opt}"
         risk, target, sl_pts, tgt_pts = self.cfg.risk, self.cfg.target, self.cfg.sl_pts, self.cfg.tgt_pts
@@ -962,76 +968,118 @@ class Engine:
         )
 
     # ---------- trade management
+    # The real trade uses the ₹500 SL. For learning, each trade also tracks "what if the SL had been
+    # wider" (SL_COMPARE, same ₹500 target). Those variants are silent: they only show in the summary.
+    def _move(self, tr, ltp) -> float:
+        return (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
+
     def _manage(self, st, now, ltp, last_idx, last_close) -> None:
         tr, t = st.trade, now.time()
         name = f"NIFTY {tr['strike']} {tr['opt']}"
-        prem = self._premium(tr["strike"], tr["opt"]) if tr["entry_prem"] else None
+        live = bool(tr["entry_prem"])
+        prem = self._premium(tr["strike"], tr["opt"]) if live else None
+        move = self._move(tr, ltp)
+        main_open = not tr.get("outcome")
+        delta = self.cfg.delta_est
+
         if t >= HARD_EXIT:
-            self._exit(st, now, ltp, prem, "TIME",
-                       f"⏰ SELL {name} now: 2:45 PM exit, whatever the P&L. Done for today.")
+            if main_open:
+                self._exit_main(st, now, ltp, prem, "TIME",
+                                f"⏰ SELL {name} now: 2:45 PM exit, whatever the P&L. Done for today.")
+            self._close_variants(tr, ltp, prem, "TIME")
+            self._maybe_finish(st, now)
             return
-        if t >= EXIT_WARN:
+        if t >= EXIT_WARN and main_open:
             self.once("EXIT_WARN", f"⏰ 2:40 PM: get ready to SELL {name} at 2:45.")
 
-        if tr["entry_prem"]:
-            if prem is not None and prem >= tr["tgt_prem"]:
-                self._exit(st, now, ltp, prem, "TARGET",
-                           f"🎯 SELL {name} now: target hit (≈ ₹{prem:.2f}, +₹{self.cfg.target:.0f}). "
-                           f"Done for today ✅")
-                return
-            if prem is not None and prem <= tr["sl_prem"]:
-                self._exit(st, now, ltp, prem, "STOP",
-                           f"🛑 SELL {name} now: SL hit (≈ ₹{prem:.2f}, −₹{self.cfg.risk:.0f}). "
-                           f"Done for today, no re-entry.")
-                return
-        else:  # no premium data at entry: estimate from the Nifty move
-            move = (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
-            if move >= self.cfg.tgt_pts / self.cfg.delta_est:
-                self._exit(st, now, ltp, None, "TARGET",
-                           f"🎯 SELL {name} now: target likely hit (Nifty {move:+.0f} pts your way, "
-                           f"≈ +₹{self.cfg.target:.0f}). Check Groww. Done for today ✅")
-                return
-            if move <= -self.cfg.sl_pts / self.cfg.delta_est:
-                self._exit(st, now, ltp, None, "STOP",
-                           f"🛑 SELL {name} now: SL likely hit (Nifty {move:+.0f} pts against you, "
-                           f"≈ −₹{self.cfg.risk:.0f}). Check Groww. Done for today, no re-entry.")
-                return
+        # target (the same ₹500 target for the real trade and every SL variant)
+        if live:
+            hit_target = prem is not None and prem >= tr["tgt_prem"]
+        else:
+            hit_target = move >= self.cfg.tgt_pts / delta
+        if hit_target:
+            if main_open:
+                text = (f"🎯 SELL {name} now: target hit (≈ ₹{prem:.2f}, +₹{self.cfg.target:.0f}). "
+                        f"Done for today ✅") if live else (
+                        f"🎯 SELL {name} now: target likely hit (Nifty {abs(move):.0f} pts your way, "
+                        f"≈ +₹{self.cfg.target:.0f}). Check Groww. Done for today ✅")
+                self._exit_main(st, now, ltp, prem, "TARGET", text)
+            self._close_variants(tr, ltp, prem, "TARGET")
+            self._maybe_finish(st, now)
+            return
 
+        # the real ₹500 SL
+        if main_open:
+            hit_sl = (prem is not None and prem <= tr["sl_prem"]) if live else move <= -self.cfg.sl_pts / delta
+            if hit_sl:
+                text = (f"🛑 SELL {name} now: SL hit (≈ ₹{prem:.2f}, −₹{self.cfg.risk:.0f}). "
+                        f"Done for today, no re-entry.") if live else (
+                        f"🛑 SELL {name} now: SL likely hit (Nifty {abs(move):.0f} pts against you, "
+                        f"≈ −₹{self.cfg.risk:.0f}). Check Groww. Done for today, no re-entry.")
+                self._exit_main(st, now, ltp, prem, "STOP", text)
+
+        # silent what-if SLs
+        for v in tr.get("variants", {}).values():
+            if not v["open"]:
+                continue
+            hit = (prem is not None and prem <= v["sl"]) if live else move <= -(v["risk"] / self.cfg.lot) / delta
+            if hit:
+                v.update(open=False, outcome="STOP", pnl=-v["risk"])
+
+        # setup failed: a 5-min close back inside the range
         key = last_idx.isoformat()
         if key != st.last_eval and key > tr["candle"]:
             st.last_eval = key
             broken = last_close < tr["level"] if tr["side"] == "CALL" else last_close > tr["level"]
             if broken:
                 word = "below" if tr["side"] == "CALL" else "above"
-                self._exit(st, now, ltp, prem, "BROKEN",
-                           f"❌ SELL {name} now: setup failed (5-min close {last_close:,.0f} back {word} "
-                           f"{tr['level']:,.0f}). Done for today.")
+                if main_open and not tr.get("outcome"):
+                    self._exit_main(st, now, ltp, prem, "BROKEN",
+                                    f"❌ SELL {name} now: setup failed (5-min close {last_close:,.0f} back "
+                                    f"{word} {tr['level']:,.0f}). Done for today.")
+                self._close_variants(tr, ltp, prem, "BROKEN")
+        self._maybe_finish(st, now)
 
-    def _exit(self, st, now, ltp, prem, outcome: str, text: str) -> None:
-        """Close the (paper) trade: work out P&L as Groww Safe Exit would, alert, then end the day."""
-        tr, lot = st.trade, self.cfg.lot
+    def _pnl(self, tr, ltp, prem, outcome: str, risk: float) -> float:
+        """P&L the way Groww Safe Exit books it: +target, −risk, or the current price in between."""
         if outcome == "TARGET":
-            gross = self.cfg.target          # Safe Exit books at +target
+            gross = self.cfg.target
         elif outcome == "STOP":
-            gross = -self.cfg.risk           # Safe Exit cuts at -risk
+            gross = -risk
         elif tr["entry_prem"] and prem is not None:
-            gross = (prem - tr["entry_prem"]) * lot
+            gross = (prem - tr["entry_prem"]) * self.cfg.lot
         else:
-            move = (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
-            gross = move * self.cfg.delta_est * lot
-        gross = max(-self.cfg.risk, min(self.cfg.target, gross))
+            gross = self._move(tr, ltp) * self.cfg.delta_est * self.cfg.lot
+        return max(-risk, min(self.cfg.target, gross))
+
+    def _exit_main(self, st, now, ltp, prem, outcome: str, text: str) -> None:
+        tr = st.trade
+        gross = self._pnl(tr, ltp, prem, outcome, self.cfg.risk)
         tr.update({
             "exit_time": now.strftime("%H:%M"), "exit_prem": prem, "outcome": outcome,
             "pnl_gross": round(gross), "pnl_net": round(gross - self.cfg.charges),
             "estimated": not (tr["entry_prem"] and prem is not None),
         })
         self.n.send(text)
-        self._finish_day(st, now, outcome, "")
+
+    def _close_variants(self, tr, ltp, prem, outcome: str) -> None:
+        for v in tr.get("variants", {}).values():
+            if v["open"]:
+                v.update(open=False, outcome=outcome, pnl=round(self._pnl(tr, ltp, prem, outcome, v["risk"])))
+
+    def _maybe_finish(self, st, now) -> None:
+        tr = st.trade
+        if tr.get("outcome") and not any(v["open"] for v in tr.get("variants", {}).values()):
+            self._finish_day(st, now, tr["outcome"], "")
 
     # ---------- paper-trade log and daily summary
-    FIELDS = ["date", "outcome", "side", "option", "brief", "entry_time", "entry_prem",
-              "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "note"]
+    BASE_FIELDS = ["date", "outcome", "side", "option", "brief", "entry_time", "entry_prem",
+                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "note"]
     TRADE_OUTCOMES = ("TARGET", "STOP", "BROKEN", "TIME")
+
+    @property
+    def FIELDS(self) -> list[str]:  # noqa: N802 - kept for compatibility
+        return self.BASE_FIELDS + [f"pnl_sl{int(x)}" for x in self.cfg.sl_compare]
 
     def _rows(self) -> list[dict]:
         if self.results_path and self.results_path.exists():
@@ -1040,17 +1088,28 @@ class Engine:
         return list(self.mem_rows)
 
     def _append(self, row: dict) -> None:
-        if any(r.get("date") == row["date"] for r in self._rows()):
+        rows = self._rows()
+        if any(r.get("date") == row["date"] for r in rows):
             return  # already logged today (e.g. a second run)
-        if self.results_path:
-            new = not self.results_path.exists()
-            with self.results_path.open("a", newline="", encoding="utf-8") as f:
-                w = csv.DictWriter(f, fieldnames=self.FIELDS)
-                if new:
-                    w.writeheader()
-                w.writerow(row)
-        else:
+        if not self.results_path:
             self.mem_rows.append(row)
+            return
+        header_ok = False
+        if self.results_path.exists():
+            with self.results_path.open(newline="", encoding="utf-8") as f:
+                header_ok = next(csv.reader(f), []) == self.FIELDS
+        if self.results_path.exists() and not header_ok:   # new columns: rewrite the file once
+            with self.results_path.open("w", newline="", encoding="utf-8") as f:
+                w = csv.DictWriter(f, fieldnames=self.FIELDS, extrasaction="ignore")
+                w.writeheader()
+                for r in rows:
+                    w.writerow({k: r.get(k, "") for k in self.FIELDS})
+        new = not self.results_path.exists()
+        with self.results_path.open("a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=self.FIELDS, extrasaction="ignore")
+            if new:
+                w.writeheader()
+            w.writerow(row)
 
     def _scorecard(self) -> str:
         rows = self._rows()
@@ -1063,8 +1122,20 @@ class Engine:
         net = sum(float(r["pnl_net"]) for r in trades)
         rate = 100 * wins / len(trades)
         verdict = "above" if rate >= 55 else "below"
-        return (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
+        text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
                 f"win rate {rate:.0f}% ({verdict} the ~55% needed) | net {rupees(net)}")
+        if self.cfg.sl_compare:
+            first = f"pnl_sl{int(self.cfg.sl_compare[0])}"
+            comp = [r for r in trades if r.get(first) not in ("", None)]
+            parts = []
+            for x in ([self.cfg.risk] + list(self.cfg.sl_compare)) if comp else []:
+                col = "pnl_gross" if x == self.cfg.risk else f"pnl_sl{int(x)}"
+                vals = [float(r[col]) - self.cfg.charges for r in comp]
+                won = sum(1 for v in vals if v > 0)
+                parts.append(f"SL ₹{x:,.0f}: {rupees(sum(vals))} ({won}/{len(vals)} wins)")
+            if parts:
+                text += f"\nSL comparison ({len(comp)} trade(s)): " + " | ".join(parts)
+        return text
 
     def _finish_day(self, st, now, outcome: str, note: str) -> None:
         st.done = True
@@ -1083,20 +1154,27 @@ class Engine:
                 "pnl_gross": tr["pnl_gross"], "pnl_net": tr["pnl_net"],
                 "estimated": "yes" if tr["estimated"] else "no",
             })
+            for key, v in tr.get("variants", {}).items():
+                row[f"pnl_sl{key}"] = v.get("pnl", "")
         self._append(row)
         day = now.strftime("%a %d %b")
         if tr:
-            label = {"TARGET": "🎯 target", "STOP": "🛑 stop", "BROKEN": "❌ setup broken",
-                     "TIME": "⏰ 2:45 exit"}[outcome]
+            label = {"TARGET": "🎯 target", "STOP": "🛑 SL", "BROKEN": "❌ setup failed",
+                     "TIME": "⏰ 2:45 exit"}
             est = " (estimated: no live premium)" if tr["estimated"] else ""
             if tr["estimated"]:
-                prices = f"Entry at {tr.get('entry_time', '')} → exit at {tr['exit_time']}, {label}"
+                prices = f"Entry at {tr.get('entry_time', '')} → exit at {tr['exit_time']}, {label[outcome]}"
             else:
                 prices = (f"Entry {money(tr['entry_prem'])} at {tr.get('entry_time', '')} → exit "
-                          f"{money(tr['exit_prem'])} at {tr['exit_time']}, {label}")
-            body = (f"Trade: BUY {tr['side']}, NIFTY {tr['strike']} {tr['opt']} ({tr['expiry']})\n"
+                          f"{money(tr['exit_prem'])} at {tr['exit_time']}, {label[outcome]}")
+            body = (f"Trade: BUY NIFTY {tr['strike']} {tr['opt']} ({short_exp(tr['expiry'])})\n"
                     f"{prices}\n"
                     f"Result: {rupees(tr['pnl_gross'])}, about {rupees(tr['pnl_net'])} after charges{est}")
+            variants = tr.get("variants", {})
+            if variants:
+                body += "\nWhat if SL was wider: " + " | ".join(
+                    f"₹{int(k):,}: {label.get(v.get('outcome'), '?').split(' ')[0]} {rupees(v.get('pnl', 0))}"
+                    for k, v in variants.items())
         else:
             body = f"No trade today ({note})."
         self.once("SUMMARY", f"📋 Paper trade summary, {day}\n{body}\n{self._scorecard()}")
