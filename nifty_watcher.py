@@ -548,8 +548,11 @@ class MarketContext:
             ce = sum(r.get("CE_OI", 0) for r in rows.values())
             pe = sum(r.get("PE_OI", 0) for r in rows.values())
             pcr = pe / ce if ce else None
-            res = max(rows, key=lambda k: rows[k].get("CE_OI", 0))
-            sup = max(rows, key=lambda k: rows[k].get("PE_OI", 0))
+            spot = float(todays["Close"].iloc[-1]) if not todays.empty else yc
+            above = {k: r for k, r in rows.items() if spot is None or k >= spot} or rows
+            below = {k: r for k, r in rows.items() if spot is None or k <= spot} or rows
+            res = max(above, key=lambda k: above[k].get("CE_OI", 0))   # biggest call wall above price
+            sup = max(below, key=lambda k: below[k].get("PE_OI", 0))   # biggest put wall below price
             f.append((self._vote(pcr, 1.2, 0.8),
                       f"PCR {'n/a' if pcr is None else f'{pcr:.2f}'} | OI resistance {res:,} / support {sup:,}"))
         else:
