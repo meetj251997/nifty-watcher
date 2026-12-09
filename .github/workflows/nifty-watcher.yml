@@ -2,7 +2,12 @@ name: Nifty Watcher
 
 on:
   schedule:
-    - cron: "35 3 * * 1-5"   # 9:05 AM IST, Monday-Friday (GitHub uses UTC)
+    # GitHub can start scheduled runs late or skip them, so there are three start times
+    # (9:05, 9:20 and 9:35 AM IST, Mon-Fri). Only one watcher runs at a time, and a later
+    # one exits at once if today is already done or the session is over.
+    - cron: "35 3 * * 1-5"
+    - cron: "50 3 * * 1-5"
+    - cron: "5 4 * * 1-5"
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       mode:
@@ -30,6 +35,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - name: Get the latest results and morning brief
+        run: git pull --ff-only origin main || true
       - name: Run Nifty Watcher
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}

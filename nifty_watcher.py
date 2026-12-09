@@ -930,6 +930,11 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
                  results_path=HERE / "results.csv")
     log.info("Nifty Watcher running. Alerts go to Telegram chat %s. Morning brief: %s",
              cfg.chat_id or "(console)", bias_url or "off")
+    if until_close:  # a backup run must not watch a day that is already finished
+        today = datetime.now(IST).date().isoformat()
+        if any(r.get("date") == today for r in eng._rows()):
+            log.info("Today is already logged in results.csv; nothing to do.")
+            return
     started_today: Optional[date] = None
     while True:
         now = datetime.now(IST)
