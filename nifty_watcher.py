@@ -31,6 +31,7 @@ import argparse
 import csv
 import json
 import logging
+import math
 import os
 import sys
 import tempfile
@@ -628,6 +629,19 @@ def money(x: Optional[float]) -> str:
     return "check Groww" if x is None else f"₹{x:.2f}"
 
 
+def tick_up(x: float) -> float:
+    """Round up to NSE's ₹0.05 option tick (keeps the loss at or under the risk, the gain at or over the target)."""
+    return math.ceil(x * 20 - 1e-6) / 20
+
+
+def short_exp(exp: str) -> str:
+    """'15-Dec-2026' -> '15 Dec'."""
+    try:
+        return datetime.strptime(exp, "%d-%b-%Y").strftime("%d %b")
+    except (TypeError, ValueError):
+        return str(exp)
+
+
 def rupees(x: float) -> str:
     return f"{'+' if x >= 0 else '−'}₹{abs(x):,.0f}"
 
@@ -831,20 +845,18 @@ class Engine:
             k = self._strike(up, "CALL", exp_day)
             p = self._premium(k, "CE")
             self.once(f"READY_{window}_CALL",
-                      f"⚠️ GET READY: possible BUY CALL\n"
-                      f"Nifty {ltp:.0f} is {gap_text(up - ltp)} the trigger {up:.0f}.\n"
-                      f"If a 5-min candle closes above {up:.0f}, I'll say ENTER.\n"
-                      f"Likely option: NIFTY {exp} {k} CE, 1 lot. Premium now ≈ {money(p)}.\n"
-                      f"Open Groww and keep the order ready. Don't buy yet.")
+                      f"⚠️ GET READY: BUY NIFTY {k} CE ({short_exp(exp)})\n"
+                      f"Only if a 5-min candle closes above {up:,.0f} (Nifty now {ltp:,.0f}).\n"
+                      + (f"Premium now ≈ ₹{p:.2f}. " if p else "")
+                      + "Keep the Groww order ready. Don't buy yet.")
         if put_ok and dn < ltp <= dn + self.cfg.ready_dist:
             k = self._strike(dn, "PUT", exp_day)
             p = self._premium(k, "PE")
             self.once(f"READY_{window}_PUT",
-                      f"⚠️ GET READY: possible BUY PUT\n"
-                      f"Nifty {ltp:.0f} is {gap_text(ltp - dn)} the trigger {dn:.0f}.\n"
-                      f"If a 5-min candle closes below {dn:.0f}, I'll say ENTER.\n"
-                      f"Likely option: NIFTY {exp} {k} PE, 1 lot. Premium now ≈ {money(p)}.\n"
-                      f"Open Groww and keep the order ready. Don't buy yet.")
+                      f"⚠️ GET READY: BUY NIFTY {k} PE ({short_exp(exp)})\n"
+                      f"Only if a 5-min candle closes below {dn:,.0f} (Nifty now {ltp:,.0f}).\n"
+                      + (f"Premium now ≈ ₹{p:.2f}. " if p else "")
+                      + "Keep the Groww order ready. Don't buy yet.")
 
         # ENTER NOW (checked once per newly closed 5-min candle inside the window)
         key = last_idx.isoformat()
@@ -922,8 +934,8 @@ class Engine:
         opt = "CE" if side == "CALL" else "PE"
         strike = self._strike(ltp, side, exp_day)
         prem = self._premium(strike, opt)
-        sl = prem - self.cfg.sl_pts if prem else None
-        tgt = prem + self.cfg.tgt_pts if prem else None
+        sl = tick_up(prem - self.cfg.sl_pts) if prem else None
+        tgt = tick_up(prem + self.cfg.tgt_pts) if prem else None
         st.entered = True
         st.trade = {
             "side": side, "opt": opt, "strike": strike, "expiry": exp, "level": level,
@@ -931,61 +943,58 @@ class Engine:
             "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
             "brief": bias["allow"] if bias["source"] != "none" else "-",
         }
+        name = f"NIFTY {strike} {opt}"
+        risk, target, sl_pts, tgt_pts = self.cfg.risk, self.cfg.target, self.cfg.sl_pts, self.cfg.tgt_pts
         if prem:
-            price_lines = (f"Premium ≈ {money(prem)} → Stop {money(sl)} | Target {money(tgt)}\n"
-                           f"(Use your real fill: stop = fill − {self.cfg.sl_pts:.1f}, "
-                           f"target = fill + {self.cfg.tgt_pts:.1f})")
+            prices = (f"Buy at: ₹{prem:.2f}\n"
+                      f"SL: ₹{sl:.2f} (−₹{risk:.0f})\n"
+                      f"Target: ₹{tgt:.2f} (+₹{target:.0f})")
         else:
-            price_lines = (f"Premium: read it in Groww. Stop = fill − {self.cfg.sl_pts:.1f}, "
-                           f"Target = fill + {self.cfg.tgt_pts:.1f}")
-        brief_line = (f"🧭 Matches today's {bias['source']} ({BIAS_TEXT[bias['allow']]}) ✅"
-                      if bias["source"] != "none" else "🧭 No market check today: chart signal only.")
+            prices = (f"Buy at: market price in Groww\n"
+                      f"SL: buy price − ₹{sl_pts:.2f} (−₹{risk:.0f})\n"
+                      f"Target: buy price + ₹{tgt_pts:.2f} (+₹{target:.0f})")
+        check = f" · {BIAS_TEXT[bias['allow']]} day ✅" if bias["source"] != "none" else ""
         self.n.send(
-            f"✅ ENTER NOW: BUY {side}  ← this is the message to act on\n"
-            f"Option: NIFTY {exp} {strike} {opt}, 1 lot ({self.cfg.lot} qty)\n"
-            f"{brief_line}\n"
-            f"Why: 5-min close {close:.0f} {word} the {label} ({level:.0f}); "
-            f"Nifty {'above' if side == 'CALL' else 'below'} 20-EMA {ema:.0f}; {fmt_vix(vix_last, vix_chg)}\n"
-            f"{price_lines}\n"
-            f"Set Groww Safe Exit: +₹{self.cfg.target:.0f} / −₹{self.cfg.risk:.0f}.\n"
-            f"Exit early if a 5-min candle closes back {'below' if side == 'CALL' else 'above'} {level:.0f}.\n"
-            f"Hard exit 2:45 PM. Check the live premium before buying; skip if it has already run away."
+            f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
+            f"{prices}\n"
+            f"Exit by 2:45 PM. Use Groww Safe Exit +₹{target:.0f} / −₹{risk:.0f}.\n"
+            f"Why: broke {word} the {label} ({level:,.0f}){check}"
         )
 
     # ---------- trade management
     def _manage(self, st, now, ltp, last_idx, last_close) -> None:
         tr, t = st.trade, now.time()
-        name = f"{tr['strike']} {tr['opt']}"
+        name = f"NIFTY {tr['strike']} {tr['opt']}"
         prem = self._premium(tr["strike"], tr["opt"]) if tr["entry_prem"] else None
         if t >= HARD_EXIT:
             self._exit(st, now, ltp, prem, "TIME",
-                       f"⏰ 2:45 PM: exit {name} now at market, whatever the P&L. Done for today.")
+                       f"⏰ SELL {name} now: 2:45 PM exit, whatever the P&L. Done for today.")
             return
         if t >= EXIT_WARN:
-            self.once("EXIT_WARN", f"⏰ 2:40 PM: get ready to exit {name}. Hard exit at 2:45.")
+            self.once("EXIT_WARN", f"⏰ 2:40 PM: get ready to SELL {name} at 2:45.")
 
         if tr["entry_prem"]:
             if prem is not None and prem >= tr["tgt_prem"]:
                 self._exit(st, now, ltp, prem, "TARGET",
-                           f"🎯 TARGET: {name} ≈ {money(prem)} (alert price {money(tr['entry_prem'])}). "
-                           f"Sell now if Safe Exit hasn't already. Done for today.")
+                           f"🎯 SELL {name} now: target hit (≈ ₹{prem:.2f}, +₹{self.cfg.target:.0f}). "
+                           f"Done for today ✅")
                 return
             if prem is not None and prem <= tr["sl_prem"]:
                 self._exit(st, now, ltp, prem, "STOP",
-                           f"🛑 STOP: {name} ≈ {money(prem)}. Exit now if Safe Exit hasn't already. "
+                           f"🛑 SELL {name} now: SL hit (≈ ₹{prem:.2f}, −₹{self.cfg.risk:.0f}). "
                            f"Done for today, no re-entry.")
                 return
         else:  # no premium data at entry: estimate from the Nifty move
             move = (ltp - tr["entry_spot"]) if tr["side"] == "CALL" else (tr["entry_spot"] - ltp)
             if move >= self.cfg.tgt_pts / self.cfg.delta_est:
                 self._exit(st, now, ltp, None, "TARGET",
-                           f"🎯 Nifty has moved {move:+.0f} pts your way, so {name} has probably reached "
-                           f"+₹{self.cfg.target:.0f}. Book it in Groww if Safe Exit hasn't. Done for today.")
+                           f"🎯 SELL {name} now: target likely hit (Nifty {move:+.0f} pts your way, "
+                           f"≈ +₹{self.cfg.target:.0f}). Check Groww. Done for today ✅")
                 return
             if move <= -self.cfg.sl_pts / self.cfg.delta_est:
                 self._exit(st, now, ltp, None, "STOP",
-                           f"🛑 Nifty has moved {move:+.0f} pts against you, so {name} has probably hit "
-                           f"−₹{self.cfg.risk:.0f}. Exit in Groww if Safe Exit hasn't. Done for today.")
+                           f"🛑 SELL {name} now: SL likely hit (Nifty {move:+.0f} pts against you, "
+                           f"≈ −₹{self.cfg.risk:.0f}). Check Groww. Done for today, no re-entry.")
                 return
 
         key = last_idx.isoformat()
@@ -995,8 +1004,8 @@ class Engine:
             if broken:
                 word = "below" if tr["side"] == "CALL" else "above"
                 self._exit(st, now, ltp, prem, "BROKEN",
-                           f"❌ SETUP BROKEN: 5-min close {last_close:.0f} is back {word} "
-                           f"{tr['level']:.0f}. Exit {name} now. Done for today.")
+                           f"❌ SELL {name} now: setup failed (5-min close {last_close:,.0f} back {word} "
+                           f"{tr['level']:,.0f}). Done for today.")
 
     def _exit(self, st, now, ltp, prem, outcome: str, text: str) -> None:
         """Close the (paper) trade: work out P&L as Groww Safe Exit would, alert, then end the day."""
