@@ -304,11 +304,13 @@ class NSEOptions:
                     row[side] = float(leg["lastPrice"])
                 try:
                     row[f"{side}_OI"] = float(leg.get("openInterest") or 0)
+                    row[f"{side}_VOL"] = float(leg.get("totalTradedVolume") or 0)
                 except (TypeError, ValueError):
                     pass
         if not rows:
             return None
-        return {"expiry": nearest, "rows": rows}
+        total_vol = sum(r.get("CE_VOL", 0) + r.get("PE_VOL", 0) for r in rows.values())
+        return {"expiry": nearest, "rows": rows, "total_vol": total_vol}
 
     def chain(self) -> Optional[dict]:
         if self.cache and time.time() - self.cache_at < 45:
@@ -685,6 +687,7 @@ class Engine:
         self.persist = persist
         self.bias = bias
         self.st: Optional[DayState] = None
+        self.vol_samples: list[tuple[datetime, float]] = []  # (time, cumulative option volume today)
 
     def _bias(self, now: datetime, c5: pd.DataFrame) -> dict:
         """Today's allowed direction: the bot's market check combined with Claude's brief (if any)."""
@@ -704,6 +707,37 @@ class Engine:
             allow = combine_allow(allow, a)
         return {"allow": allow, "note": "; ".join(n for _, _, n in parts if n),
                 "source": " + ".join(name for name, _, _ in parts)}
+
+    def _sample_volume(self, now: datetime) -> None:
+        """Record today's cumulative Nifty option volume (nearest expiry, all strikes) once a minute."""
+        if not self.nse or not hasattr(self.nse, "chain"):
+            return
+        try:
+            ch = self.nse.chain()
+        except Exception:  # noqa: BLE001
+            return
+        total = (ch or {}).get("total_vol")
+        if not total:
+            return
+        self.vol_samples = [(t, v) for t, v in self.vol_samples if t.date() == now.date()]
+        if not self.vol_samples or total >= self.vol_samples[-1][1]:
+            self.vol_samples.append((now, float(total)))
+
+    def _vol_ratio(self, now: datetime) -> Optional[float]:
+        """Option volume in the last 5 minutes vs the average 5 minutes earlier today (1.0 = normal)."""
+        s = [(t, v) for t, v in self.vol_samples if t.date() == now.date()]
+        if len(s) < 10:
+            return None
+        cut = now - timedelta(minutes=5)
+        before = [v for t, v in s if t <= cut]
+        if not before:
+            return None
+        recent = s[-1][1] - before[-1]
+        span = (cut - s[0][0]).total_seconds() / 60
+        if span < 10:
+            return None
+        base = (before[-1] - s[0][1]) / span * 5
+        return round(recent / base, 2) if base > 0 else None
 
     @staticmethod
     def _allowed(bias: dict, side: str) -> bool:
@@ -766,6 +800,7 @@ class Engine:
             return
         t = now.time()
         today = rows_on(c5, now.date())
+        self._sample_volume(now)
 
         if today.empty and st.seen_data:
             log.warning("No candles for today in this fetch (data glitch); skipping this minute")
@@ -945,6 +980,7 @@ class Engine:
         opt = "CE" if side == "CALL" else "PE"
         strike = self._strike(ltp, side, exp_day)
         prem = self._premium(strike, opt)
+        vol_ratio = self._vol_ratio(now)
         sl = tick_up(prem - self.cfg.sl_pts) if prem else None
         tgt = tick_up(prem + self.cfg.tgt_pts) if prem else None
         st.entered = True
@@ -953,6 +989,7 @@ class Engine:
             "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt,
             "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
             "brief": bias["allow"] if bias["source"] != "none" else "-",
+            "vol_ratio": vol_ratio,
             "variants": {str(int(x)): {"risk": x, "open": True,
                                        "sl": tick_up(prem - x / self.cfg.lot) if prem else None}
                          for x in self.cfg.sl_compare},
@@ -968,6 +1005,8 @@ class Engine:
                       f"SL: buy price − ₹{sl_pts:.2f} (−₹{risk:.0f})\n"
                       f"Target: buy price + ₹{tgt_pts:.2f} (+₹{target:.0f})")
         check = f" · {BIAS_TEXT[bias['allow']]} day ✅" if bias["source"] != "none" else ""
+        if vol_ratio is not None:
+            check += f" · volume {vol_ratio:.1f}× normal"
         self.n.send(
             f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
             f"{prices}\n"
@@ -1082,7 +1121,7 @@ class Engine:
 
     # ---------- paper-trade log and daily summary
     BASE_FIELDS = ["date", "outcome", "side", "option", "brief", "entry_time", "entry_prem",
-                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "note"]
+                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "vol_ratio", "note"]
     TRADE_OUTCOMES = ("TARGET", "STOP", "BROKEN", "TIME")
 
     @property
@@ -1143,6 +1182,13 @@ class Engine:
                 parts.append(f"SL ₹{x:,.0f}: {rupees(sum(vals))} ({won}/{len(vals)} wins)")
             if parts:
                 text += f"\nSL comparison ({len(comp)} trade(s)): " + " | ".join(parts)
+        with_vol = [r for r in trades if r.get("vol_ratio") not in ("", None)]
+        if with_vol:
+            strong = [r for r in with_vol if float(r["vol_ratio"]) >= 1.5]
+            weak = [r for r in with_vol if float(r["vol_ratio"]) < 1.5]
+            wins = lambda rs: sum(1 for r in rs if float(r["pnl_net"]) > 0)  # noqa: E731
+            text += (f"\nVolume check: strong (1.5×+) {wins(strong)}/{len(strong)} wins | "
+                     f"normal {wins(weak)}/{len(weak)} wins")
         return text
 
     def _finish_day(self, st, now, outcome: str, note: str) -> None:
@@ -1161,6 +1207,7 @@ class Engine:
                 "exit_prem": "" if tr["exit_prem"] is None else f"{tr['exit_prem']:.2f}",
                 "pnl_gross": tr["pnl_gross"], "pnl_net": tr["pnl_net"],
                 "estimated": "yes" if tr["estimated"] else "no",
+                "vol_ratio": "" if tr.get("vol_ratio") is None else tr["vol_ratio"],
             })
             for key, v in tr.get("variants", {}).items():
                 row[f"pnl_sl{key}"] = v.get("pnl", "")
@@ -1178,6 +1225,8 @@ class Engine:
             body = (f"Trade: BUY NIFTY {tr['strike']} {tr['opt']} ({short_exp(tr['expiry'])})\n"
                     f"{prices}\n"
                     f"Result: {rupees(tr['pnl_gross'])}, about {rupees(tr['pnl_net'])} after charges{est}")
+            if tr.get("vol_ratio") is not None:
+                body += f"\nVolume at entry: {tr['vol_ratio']:.1f}× normal"
             variants = tr.get("variants", {})
             if variants:
                 body += "\nWhat if SL was wider: " + " | ".join(
