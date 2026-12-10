@@ -33,6 +33,7 @@ import json
 import logging
 import math
 import os
+import signal
 import sys
 import tempfile
 import time
@@ -225,7 +226,8 @@ class YahooSource:
         self.yf = yf
 
     def _hist(self, symbol: str, period: str, interval: str) -> pd.DataFrame:
-        return to_ist(self.yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=False))
+        return to_ist(self.yf.Ticker(symbol).history(period=period, interval=interval, auto_adjust=False,
+                                                    timeout=15))
 
     def candles_5m(self, now: datetime) -> pd.DataFrame:
         return closed_only(self._hist(self.NIFTY, "5d", "5m"), now)
@@ -462,7 +464,7 @@ class MarketContext:
 
     # ---- data helpers (each returns None when data is missing)
     def _closes(self, symbol: str) -> pd.Series:
-        df = self.yf.Ticker(symbol).history(period="10d", interval="1d", auto_adjust=False)
+        df = self.yf.Ticker(symbol).history(period="10d", interval="1d", auto_adjust=False, timeout=15)
         if df is None or df.empty:
             return pd.Series(dtype=float)
         return df["Close"].dropna()
@@ -666,6 +668,7 @@ class DayState:
     entered: bool = False
     done: bool = False
     trade: Optional[dict] = None
+    seen_data: bool = False    # today's candles have arrived at least once
 
 
 class Engine:
@@ -764,6 +767,11 @@ class Engine:
         t = now.time()
         today = rows_on(c5, now.date())
 
+        if today.empty and st.seen_data:
+            log.warning("No candles for today in this fetch (data glitch); skipping this minute")
+            return
+        if not today.empty:
+            st.seen_data = True
         if today.empty:
             if t >= HOLIDAY_CHECK:
                 self.once("HOLIDAY", "📅 No Nifty data for today. Market holiday or a data problem. "
@@ -1251,6 +1259,32 @@ def cmd_replay(cfg: Config, day_str: str, send: bool) -> None:
     print("Replay finished.")
 
 
+class TickTimeout(Exception):
+    pass
+
+
+class time_limit:  # noqa: N801 - used as a context manager
+    """Raise TickTimeout if the block runs longer than `seconds` (Linux/macOS; no-op on Windows)."""
+
+    def __init__(self, seconds: int):
+        self.seconds = seconds
+        self.enabled = hasattr(signal, "SIGALRM")
+
+    def _raise(self, signum, frame):
+        raise TickTimeout()
+
+    def __enter__(self):
+        if self.enabled:
+            signal.signal(signal.SIGALRM, self._raise)
+            signal.alarm(self.seconds)
+        return self
+
+    def __exit__(self, *exc):
+        if self.enabled:
+            signal.alarm(0)
+        return False
+
+
 UNTIL_CLOSE_END = dtime(14, 50)  # cloud mode stops here (GitHub jobs are limited to 6 hours)
 
 
@@ -1269,6 +1303,7 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
             log.info("Today is already logged in results.csv; nothing to do.")
             return
     started_today: Optional[date] = None
+    last_ok, gap_warned = time.time(), False
     while True:
         now = datetime.now(IST)
         if until_close:  # one-day mode for GitHub Actions: stop when there's nothing left to watch
@@ -1287,12 +1322,29 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
                 notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
                               f"Opening range at 9:45, then I'll alert you if a setup forms.")
             try:
-                c5 = src.candles_5m(now)
-                ltp = src.last_price()
-                vl, vp = src.vix(now.date())
+                with time_limit(60):  # a hung data request must never freeze the bot
+                    c5 = src.candles_5m(now)
+                    ltp = src.last_price()
+                    vl, vp = src.vix(now.date())
+                todays = rows_on(c5, now.date())
+                fresh = (not todays.empty and
+                         (now - todays.index[-1]).total_seconds() < 15 * 60)
+                if fresh:
+                    last_ok = time.time()
+                    if gap_warned:
+                        notifier.send("✅ Market data is back. I'm watching again.")
+                        gap_warned = False
                 eng.step(now, c5, ltp, vl, vp)
+            except TickTimeout:
+                log.warning("Data fetch took over 60 s; skipped this minute")
             except Exception:  # noqa: BLE001 - never crash the loop
                 log.exception("Tick failed; will retry next minute")
+            st = eng.st
+            if (st and st.seen_data and not st.done and not gap_warned and now.time() >= dtime(9, 30)
+                    and time.time() - last_ok > 8 * 60):
+                notifier.send(f"⚠️ Data problem: no fresh Nifty data for {(time.time() - last_ok) / 60:.0f} min. "
+                              f"I'm retrying every minute. Don't act on old alerts until I say data is back.")
+                gap_warned = True
             wait = cfg.poll - (time.time() % cfg.poll) + 3
             time.sleep(wait)
         else:
