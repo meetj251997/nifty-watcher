@@ -1346,6 +1346,9 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
                  results_path=HERE / "results.csv", context=MarketContext(nse, HERE / "events.json"))
     log.info("Nifty Watcher running. Alerts go to Telegram chat %s. Morning brief: %s",
              cfg.chat_id or "(console)", bias_url or "off")
+    if until_close and datetime.now(IST).time() < dtime(8, 30):
+        log.info("Started too early (before 8:30 AM IST); the 9:05 start will handle today.")
+        return
     if until_close:  # a backup run must not watch a day that is already finished
         today = datetime.now(IST).date().isoformat()
         if any(r.get("date") == today for r in eng._rows()):
@@ -1368,8 +1371,12 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
         if now.weekday() < 5 and SESSION_START <= now.time() <= SESSION_END:
             if started_today != now.date():
                 started_today = now.date()
-                notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
-                              f"Opening range at 9:45, then I'll alert you if a setup forms.")
+                if now.time() <= dtime(9, 40):
+                    notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
+                                  f"Opening range at 9:45, then I'll alert you if a setup forms.")
+                else:
+                    notifier.send(f"🔄 Nifty Watcher restarted at {now:%H:%M}. I'll repeat today's check and "
+                                  f"levels; nothing to act on unless you get ✅ BUY.")
             try:
                 with time_limit(60):  # a hung data request must never freeze the bot
                     c5 = src.candles_5m(now)

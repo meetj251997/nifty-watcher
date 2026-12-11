@@ -1,13 +1,8 @@
 name: Nifty Watcher
 
 on:
-  schedule:
-    # GitHub can start scheduled runs late or skip them, so there are three start times
-    # (9:05, 9:20 and 9:35 AM IST, Mon-Fri). Only one watcher runs at a time, and a later
-    # one exits at once if today is already done or the session is over.
-    - cron: "35 3 * * 1-5"
-    - cron: "50 3 * * 1-5"
-    - cron: "5 4 * * 1-5"
+  # Started every weekday at 9:05 AM IST by cron-job.org (GitHub's own scheduler fired hours
+  # late, even at midnight, so it is not used). You can also start it from the Actions tab.
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       mode:
