@@ -1,3 +1,4 @@
-date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gross,pnl_net,estimated,note,pnl_sl750,pnl_sl1000
-2026-12-09,TARGET,PUT,15-Dec-2026 25950 PE,-,10:45,188.45,10:48,202.45,500,450,no,,,
-2026-12-10,NO_TRADE,,,,,,,,,,,no clean setup,,
+date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gross,pnl_net,estimated,vol_ratio,note,pnl_sl750,pnl_sl1000
+2026-12-09,TARGET,PUT,15-Dec-2026 25950 PE,-,10:45,188.45,10:48,202.45,500,450,no,,,,
+2026-12-10,NO_TRADE,,,,,,,,,,,,no clean setup,,
+2026-12-11,NO_TRADE,,,,,,,,,,,,no clean setup,,
