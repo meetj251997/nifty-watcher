@@ -671,6 +671,11 @@ class DayState:
     done: bool = False
     trade: Optional[dict] = None
     seen_data: bool = False    # today's candles have arrived at least once
+    skip_day: bool = False     # the market check said skip: no BUY signals, shadows only
+    shadows: list = field(default_factory=list)  # breakouts a filter blocked, tracked silently
+    day_outcome: str = ""
+    day_note: str = ""
+    closed: bool = False       # everything resolved, summary sent
 
 
 class Engine:
@@ -796,7 +801,7 @@ class Engine:
     def step(self, now: datetime, c5: pd.DataFrame, ltp: Optional[float],
              vix_last: Optional[float], vix_prev: Optional[float]) -> None:
         st = self.state_for(now.date())
-        if st.done:
+        if st.closed:
             return
         t = now.time()
         today = rows_on(c5, now.date())
@@ -825,7 +830,12 @@ class Engine:
         vix_chg = pct(vix_last, vix_prev)
 
         self._build_ranges(st, t, today, last_close, last_ema, vix_last, vix_chg)
+        self._manage_shadows(st, now, ltp, last_idx, last_close)
 
+        if st.done:  # real trading is over; only silent tracking is left
+            self._try_close(st, now)
+            self.save()
+            return
         if st.trade:
             self._manage(st, now, ltp, last_idx, last_close)
             self.save()
@@ -843,21 +853,22 @@ class Engine:
             if b["source"] == "brief":
                 self.once(f"BRIEF_{b['allow']}", f"📰 Claude's morning brief: {BIAS_TEXT[b['allow']]}."
                           + (f"\nWhy: {b['note']}" if b["note"] else ""))
-        if bias["source"] != "none" and bias["allow"] == "NONE":
+        if bias["source"] != "none" and bias["allow"] == "NONE" and not st.skip_day:
             self.once("BIAS_NONE", f"⛔ SKIP TODAY ({bias['source']}).\nWhy: {bias['note']}\n"
-                                   f"I won't send any ENTER signal today. Done for today.")
-            self._finish_day(st, now, "SKIP", bias["note"][:120])
-            self.save()
-            return
+                                   f"No BUY signals today. Done for today.")
+            st.skip_day, st.day_note = True, bias["note"][:120]
 
         # end-of-window messages
-        if t >= AM_END:
+        if t >= AM_END and not st.skip_day:
             self.once("END_AM", "🕦 11:30: no clean setup this morning. "
                                 "Next: I build the midday range and watch again from 1:00 PM.")
         if t >= PM_END:
-            self.once("END_PM", "🛑 2:30 PM: no trade today. That's fine: no trade is a good trade "
-                                "when the setup isn't there. Done for today.")
-            self._finish_day(st, now, "NO_TRADE", "no clean setup")
+            if st.skip_day:
+                self._finish_day(st, now, "SKIP", st.day_note)
+            else:
+                self.once("END_PM", "🛑 2:30 PM: no trade today. That's fine: no trade is a good trade "
+                                    "when the setup isn't there. Done for today.")
+                self._finish_day(st, now, "NO_TRADE", "no clean setup")
             self.save()
             return
 
@@ -872,12 +883,15 @@ class Engine:
 
         label = "opening range" if window == "AM" else "midday range"
         width = hi - lo
+        range_block = None
         if width < self.cfg.min_range or width > self.cfg.max_range:
-            why = "too narrow (choppy)" if width < self.cfg.min_range else "too wide (stop would be too far)"
-            self.once(f"SKIP_{window}",
-                      f"⏸ The {label} is {width:.0f} pts, {why}. No trade in this window.")
-            self.save()
-            return
+            narrow = width < self.cfg.min_range
+            range_block = "range too narrow" if narrow else "range too wide"
+            why = "too narrow (choppy)" if narrow else "too wide (too volatile)"
+            if not st.skip_day:
+                self.once(f"SKIP_{window}",
+                          f"⏸ The {label} is {width:.0f} pts, {why}. No trade in this window.")
+        silent = st.skip_day or range_block is not None   # breakouts become shadow trades only
 
         up, dn = hi + self.cfg.buffer, lo - self.cfg.buffer
         vix_ok_call = vix_chg is None or vix_chg <= self.cfg.vix_max_rise_call
@@ -887,7 +901,7 @@ class Engine:
 
         # GET READY (checked every minute on the latest price)
         exp, exp_day = self._expiry(now)
-        if call_ok and up - self.cfg.ready_dist <= ltp < up:
+        if not silent and call_ok and up - self.cfg.ready_dist <= ltp < up:
             k = self._strike(up, "CALL", exp_day)
             p = self._premium(k, "CE")
             self.once(f"READY_{window}_CALL",
@@ -895,7 +909,7 @@ class Engine:
                       f"Only if a 5-min candle closes above {up:,.0f} (Nifty now {ltp:,.0f}).\n"
                       + (f"Premium now ≈ ₹{p:.2f}. " if p else "")
                       + "Keep the Groww order ready. Don't buy yet.")
-        if put_ok and dn < ltp <= dn + self.cfg.ready_dist:
+        if not silent and put_ok and dn < ltp <= dn + self.cfg.ready_dist:
             k = self._strike(dn, "PUT", exp_day)
             p = self._premium(k, "PE")
             self.once(f"READY_{window}_PUT",
@@ -909,12 +923,13 @@ class Engine:
         w_start = AM_START if window == "AM" else PM_START
         if key != st.last_eval and last_idx.time() >= w_start:
             st.last_eval = key
-            if last_close >= up:
-                self._try_enter(st, now, "CALL", window, label, hi, lo, last_close, ltp,
-                                last_ema, call_ok, vix_last, vix_chg, last_idx, bias)
-            elif last_close <= dn:
-                self._try_enter(st, now, "PUT", window, label, hi, lo, last_close, ltp,
-                                last_ema, put_ok, vix_last, vix_chg, last_idx, bias)
+            side = "CALL" if last_close >= up else "PUT" if last_close <= dn else None
+            if side and silent:
+                self._shadow(st, now, side, window, "skip day" if st.skip_day else range_block,
+                             ltp, hi if side == "CALL" else lo, last_idx)
+            elif side:
+                self._try_enter(st, now, side, window, label, hi, lo, last_close, ltp, last_ema,
+                                call_ok if side == "CALL" else put_ok, vix_last, vix_chg, last_idx, bias)
         self.save()
 
     # ---------- ranges
@@ -935,6 +950,8 @@ class Engine:
                                    trend, last_ema, vix_last, vix_chg, "2:30 PM")
 
     def _announce(self, st, window, title, hi, lo, trend, ema, vix_last, vix_chg, until) -> None:
+        if st.skip_day:
+            return
         b = self.cfg.buffer
         self.once(f"RANGE_{window}",
                   f"📊 {title} set\n"
@@ -955,11 +972,13 @@ class Engine:
             self.once(f"BIASBLOCK_{window}_{side}",
                       f"🚫 {side} breakout {word} the {label} at {close:.0f}, but today's {bias['source']} "
                       f"allows {BIAS_TEXT[bias['allow']]}. Not our trade. No entry.")
+            self._shadow(st, now, side, window, "market check", ltp, level, candle_idx)
             return
         if past > self.cfg.max_chase:
             self.once(f"CHASE_{window}_{side}",
                       f"🏃 Nifty closed {past:.0f} pts {word} the {label} in one go ({close:.0f}). "
                       f"Too late to chase. No entry on this move.")
+            self._shadow(st, now, side, window, "too late to chase", ltp, level, candle_idx)
             return
         if not ok:
             reasons = []
@@ -974,6 +993,7 @@ class Engine:
             self.once(f"CONFLICT_{window}_{side}",
                       f"🚫 Breakout {word} the {label} at {close:.0f}, but signals conflict "
                       f"({', '.join(reasons) or 'filters disagree'}). No trade.")
+            self._shadow(st, now, side, window, "trend/VIX", ltp, level, candle_idx)
             return
 
         exp, exp_day = self._expiry(now)
@@ -1163,7 +1183,8 @@ class Engine:
         trades = [r for r in rows if r.get("outcome") in self.TRADE_OUTCOMES]
         days = len({r["date"] for r in rows})
         if not trades:
-            return f"Scorecard: no trades yet in {days} day(s) watched."
+            report = self._filter_report()
+            return f"Scorecard: no trades yet in {days} day(s) watched." + (f"\n{report}" if report else "")
         wins = sum(1 for r in trades if float(r["pnl_net"]) > 0)
         losses = len(trades) - wins
         net = sum(float(r["pnl_net"]) for r in trades)
@@ -1189,10 +1210,71 @@ class Engine:
             wins = lambda rs: sum(1 for r in rs if float(r["pnl_net"]) > 0)  # noqa: E731
             text += (f"\nVolume check: strong (1.5×+) {wins(strong)}/{len(strong)} wins | "
                      f"normal {wins(weak)}/{len(weak)} wins")
+        report = self._filter_report()
+        if report:
+            text += "\n" + report
         return text
 
+    # ---------- shadow trades: breakouts a filter blocked, tracked silently to judge the filter
+    def _shadow(self, st, now, side, window, reason, ltp, level, candle_idx) -> None:
+        key = f"{window}_{side}"
+        if any(x["key"] == key for x in st.shadows):
+            return
+        exp, exp_day = self._expiry(now)
+        opt = "CE" if side == "CALL" else "PE"
+        strike = self._strike(ltp, side, exp_day)
+        prem = self._premium(strike, opt)
+        st.shadows.append({
+            "key": key, "reason": reason, "window": window, "side": side, "opt": opt, "strike": strike,
+            "expiry": exp, "level": level, "entry_spot": ltp, "entry_prem": prem,
+            "tgt_prem": tick_up(prem + self.cfg.tgt_pts) if prem else None,
+            "sl_prem": tick_up(prem - self.cfg.sl_pts) if prem else None,
+            "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
+            "open": True, "outcome": "", "pnl": None, "estimated": not prem,
+        })
+
+    def _manage_shadows(self, st, now, ltp, last_idx, last_close) -> None:
+        for x in st.shadows:
+            if not x["open"]:
+                continue
+            live = bool(x["entry_prem"])
+            prem = self._premium(x["strike"], x["opt"]) if live else None
+            move = self._move(x, ltp)
+            delta = self.cfg.delta_est
+            outcome = None
+            if now.time() >= HARD_EXIT:
+                outcome = "TIME"
+            elif (live and prem is not None and prem >= x["tgt_prem"]) or \
+                    (not live and move >= self.cfg.tgt_pts / delta):
+                outcome = "TARGET"
+            elif (live and prem is not None and prem <= x["sl_prem"]) or \
+                    (not live and move <= -self.cfg.sl_pts / delta):
+                outcome = "STOP"
+            elif last_idx.isoformat() > x["candle"] and (
+                    last_close < x["level"] if x["side"] == "CALL" else last_close > x["level"]):
+                outcome = "BROKEN"
+            if outcome:
+                x.update(open=False, outcome=outcome,
+                         pnl=round(self._pnl(x, ltp, prem, outcome, self.cfg.risk)))
+
     def _finish_day(self, st, now, outcome: str, note: str) -> None:
-        st.done = True
+        """Real trading is over for today. The summary goes out once skipped signals are resolved."""
+        if not st.done:
+            st.done, st.day_outcome, st.day_note = True, outcome, note
+        self._try_close(st, now)
+
+    def _try_close(self, st, now) -> None:
+        if st.closed or not st.done:
+            return
+        if any(x["open"] for x in st.shadows) and now.time() < HARD_EXIT:
+            return  # wait for skipped signals to reach target / SL / setup failed / 2:45
+        for x in st.shadows:
+            if x["open"]:  # no fresh price at this point: close flat
+                x.update(open=False, outcome="TIME", pnl=0)
+        self._write_day(st, now, st.day_outcome, st.day_note)
+        st.closed = True
+
+    def _write_day(self, st, now, outcome: str, note: str) -> None:
         if "SUMMARY" in st.sent:
             return
         tr = st.trade if outcome in self.TRADE_OUTCOMES else None
@@ -1234,7 +1316,60 @@ class Engine:
                     for k, v in variants.items())
         else:
             body = f"No trade today ({note})."
+        if st.shadows:
+            icon = {"TARGET": "🎯 would have won", "STOP": "🛑 would have lost", "BROKEN": "❌ would have exited",
+                    "TIME": "⏰ would have exited"}
+            body += "\nSkipped signals: " + " | ".join(
+                f"{x['side']} ({x['reason']}) {icon.get(x['outcome'], '?')} {rupees(x['pnl'] or 0)}"
+                for x in st.shadows)
+            self._append_shadows(now, st.shadows)
         self.once("SUMMARY", f"📋 Paper trade summary, {day}\n{body}\n{self._scorecard()}")
+
+    SHADOW_FIELDS = ["date", "window", "side", "reason", "option", "entry_time", "entry_prem",
+                     "outcome", "pnl", "estimated"]
+
+    def _shadow_path(self) -> Optional[Path]:
+        return self.results_path.with_name("shadows.csv") if self.results_path else None
+
+    def _shadow_rows(self) -> list[dict]:
+        sp = self._shadow_path()
+        if sp and sp.exists():
+            with sp.open(newline="", encoding="utf-8") as f:
+                return list(csv.DictReader(f))
+        return list(getattr(self, "mem_shadows", []))
+
+    def _append_shadows(self, now, shadows) -> None:
+        day = now.date().isoformat()
+        if any(r.get("date") == day for r in self._shadow_rows()):
+            return
+        rows = [{"date": day, "window": x["window"], "side": x["side"], "reason": x["reason"],
+                 "option": f"{x['expiry']} {x['strike']} {x['opt']}", "entry_time": x["entry_time"],
+                 "entry_prem": "" if x["entry_prem"] is None else f"{x['entry_prem']:.2f}",
+                 "outcome": x["outcome"], "pnl": x["pnl"], "estimated": "yes" if x["estimated"] else "no"}
+                for x in shadows]
+        sp = self._shadow_path()
+        if not sp:
+            self.mem_shadows = getattr(self, "mem_shadows", []) + rows
+            return
+        new = not sp.exists()
+        with sp.open("a", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=self.SHADOW_FIELDS)
+            if new:
+                w.writeheader()
+            w.writerows(rows)
+
+    def _filter_report(self) -> str:
+        rows = self._shadow_rows()
+        if not rows:
+            return ""
+        lines = []
+        for reason in sorted({r["reason"] for r in rows}):
+            rs = [r for r in rows if r["reason"] == reason]
+            won = sum(1 for r in rs if float(r["pnl"] or 0) > self.cfg.charges)
+            net = sum(float(r["pnl"] or 0) - self.cfg.charges for r in rs)
+            verdict = f"saved {rupees(-net)[1:]} ✅" if net <= 0 else f"cost {rupees(net)[1:]} ❌"
+            lines.append(f"• {reason}: blocked {len(rs)} → {won} would have won, {len(rs) - won} not → {verdict}")
+        return "Filters so far:\n" + "\n".join(lines)
 
 
 # ================================================================ commands
@@ -1365,7 +1500,7 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
             if now.time() >= UNTIL_CLOSE_END:
                 log.info("Session over for today.")
                 return
-            if eng.st and eng.st.day == now.date().isoformat() and eng.st.done:
+            if eng.st and eng.st.day == now.date().isoformat() and eng.st.closed:
                 log.info("Done for today (trade finished or no setup).")
                 return
         if now.weekday() < 5 and SESSION_START <= now.time() <= SESSION_END:
