@@ -3,3 +3,4 @@ date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gro
 2026-12-10,NO_TRADE,,,,,,,,,,,,no clean setup,,
 2026-12-11,NO_TRADE,,,,,,,,,,,,no clean setup,,
 2026-12-14,NO_TRADE,,,,,,,,,,,,no clean setup,,
+2026-12-15,SKIP,,,,,,,,,,,,expiry day without a clear direction,,

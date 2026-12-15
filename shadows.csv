@@ -1,2 +1,4 @@
 date,window,side,reason,option,entry_time,entry_prem,outcome,pnl,estimated
 2026-12-14,AM,PUT,market check,15-Dec-2026 25900 PE,10:55,110.10,BROKEN,-344,no
+2026-12-15,AM,PUT,skip day,15-Dec-2026 25950 PE,09:50,94.70,TARGET,500,no
+2026-12-15,PM,CALL,skip day,15-Dec-2026 25950 CE,13:15,56.95,TARGET,500,no
