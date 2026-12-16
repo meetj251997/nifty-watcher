@@ -744,6 +744,37 @@ class Engine:
         base = (before[-1] - s[0][1]) / span * 5
         return round(recent / base, 2) if base > 0 else None
 
+    def _risk(self, now, side, bias, vol_ratio, vix_chg, exp_day, width, past, prem) -> tuple[str, list]:
+        """Simple risk rating for a signal: counts warning signs (heuristic, checked by the scorecard)."""
+        reasons, points = [], 0
+        if bias["source"] == "none":
+            points += 1; reasons.append("no market check today")
+        elif bias["allow"] == "BOTH":
+            points += 1; reasons.append("mixed-direction day")
+        if vol_ratio is not None and vol_ratio < 1.0:
+            points += 1; reasons.append(f"low volume ({vol_ratio:.1f}× normal)")
+        elif vol_ratio is not None and vol_ratio >= 1.5:
+            points -= 1
+        if vix_chg is not None and abs(vix_chg) >= 3:
+            points += 1; reasons.append(f"VIX moving fast ({vix_chg:+.1f}%)")
+        if exp_day:
+            points += 1; reasons.append("expiry day (fast premium decay)")
+        if now.time() >= PM_START:
+            points += 1; reasons.append("afternoon entry (less time to work)")
+        if width > 140:
+            points += 1; reasons.append(f"wide range ({width:.0f} pts, volatile)")
+        elif width < 40:
+            points += 1; reasons.append(f"narrow range ({width:.0f} pts, choppy)")
+        if past > 20:
+            points += 1; reasons.append(f"entry {past:.0f} pts past the breakout")
+        if not prem:
+            points += 1; reasons.append("no live premium")
+        elif self.cfg.sl_pts / prem < 0.045:
+            points += 1; reasons.append(f"tight SL ({100 * self.cfg.sl_pts / prem:.1f}% of premium, noise can hit it)")
+        points = max(points, 0)
+        level = "LOW" if points <= 1 else "MEDIUM" if points <= 3 else "HIGH"
+        return level, reasons
+
     @staticmethod
     def _allowed(bias: dict, side: str) -> bool:
         return bias["allow"] in ("BOTH", side)
@@ -1001,6 +1032,7 @@ class Engine:
         strike = self._strike(ltp, side, exp_day)
         prem = self._premium(strike, opt)
         vol_ratio = self._vol_ratio(now)
+        risk_level, risk_reasons = self._risk(now, side, bias, vol_ratio, vix_chg, exp_day, hi - lo, past, prem)
         sl = tick_up(prem - self.cfg.sl_pts) if prem else None
         tgt = tick_up(prem + self.cfg.tgt_pts) if prem else None
         st.entered = True
@@ -1010,6 +1042,7 @@ class Engine:
             "candle": candle_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
             "brief": bias["allow"] if bias["source"] != "none" else "-",
             "vol_ratio": vol_ratio,
+            "risk": risk_level,
             "variants": {str(int(x)): {"risk": x, "open": True,
                                        "sl": tick_up(prem - x / self.cfg.lot) if prem else None}
                          for x in self.cfg.sl_compare},
@@ -1027,9 +1060,16 @@ class Engine:
         check = f" · {BIAS_TEXT[bias['allow']]} day ✅" if bias["source"] != "none" else ""
         if vol_ratio is not None:
             check += f" · volume {vol_ratio:.1f}× normal"
+        risk_icon = {"LOW": "🟢 LOW", "MEDIUM": "🟡 MEDIUM", "HIGH": "🔴 HIGH"}[risk_level]
+        risk_tip = {"LOW": "normal setup", "MEDIUM": "take it only if you're comfortable",
+                    "HIGH": "consider skipping"}[risk_level]
+        risk_line = f"Risk: {risk_icon} ({risk_tip})"
+        if risk_reasons:
+            risk_line += "\n  · " + "\n  · ".join(risk_reasons[:3])
         self.n.send(
             f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
             f"{prices}\n"
+            f"{risk_line}\n"
             f"Exit by 2:45 PM. Use Groww Safe Exit +₹{target:.0f} / −₹{risk:.0f}.\n"
             f"Why: broke {word} the {label} ({level:,.0f}){check}"
         )
@@ -1141,7 +1181,7 @@ class Engine:
 
     # ---------- paper-trade log and daily summary
     BASE_FIELDS = ["date", "outcome", "side", "option", "brief", "entry_time", "entry_prem",
-                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "vol_ratio", "note"]
+                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "vol_ratio", "risk", "note"]
     TRADE_OUTCOMES = ("TARGET", "STOP", "BROKEN", "TIME")
 
     @property
@@ -1203,6 +1243,14 @@ class Engine:
                 parts.append(f"SL ₹{x:,.0f}: {rupees(sum(vals))} ({won}/{len(vals)} wins)")
             if parts:
                 text += f"\nSL comparison ({len(comp)} trade(s)): " + " | ".join(parts)
+        rated = [r for r in trades if r.get("risk") in ("LOW", "MEDIUM", "HIGH")]
+        if rated:
+            parts = []
+            for lv in ("LOW", "MEDIUM", "HIGH"):
+                rs = [r for r in rated if r["risk"] == lv]
+                if rs:
+                    parts.append(f"{lv} {sum(1 for r in rs if float(r['pnl_net']) > 0)}/{len(rs)} wins")
+            text += "\nRisk check: " + " | ".join(parts)
         with_vol = [r for r in trades if r.get("vol_ratio") not in ("", None)]
         if with_vol:
             strong = [r for r in with_vol if float(r["vol_ratio"]) >= 1.5]
@@ -1290,6 +1338,7 @@ class Engine:
                 "pnl_gross": tr["pnl_gross"], "pnl_net": tr["pnl_net"],
                 "estimated": "yes" if tr["estimated"] else "no",
                 "vol_ratio": "" if tr.get("vol_ratio") is None else tr["vol_ratio"],
+                "risk": tr.get("risk", ""),
             })
             for key, v in tr.get("variants", {}).items():
                 row[f"pnl_sl{key}"] = v.get("pnl", "")
@@ -1307,6 +1356,8 @@ class Engine:
             body = (f"Trade: BUY NIFTY {tr['strike']} {tr['opt']} ({short_exp(tr['expiry'])})\n"
                     f"{prices}\n"
                     f"Result: {rupees(tr['pnl_gross'])}, about {rupees(tr['pnl_net'])} after charges{est}")
+            if tr.get("risk"):
+                body += f"\nRisk at entry: {tr['risk']}"
             if tr.get("vol_ratio") is not None:
                 body += f"\nVolume at entry: {tr['vol_ratio']:.1f}× normal"
             variants = tr.get("variants", {})
