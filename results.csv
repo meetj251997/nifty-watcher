@@ -4,3 +4,4 @@ date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gro
 2026-12-11,NO_TRADE,,,,,,,,,,,,no clean setup,,
 2026-12-14,NO_TRADE,,,,,,,,,,,,no clean setup,,
 2026-12-15,SKIP,,,,,,,,,,,,expiry day without a clear direction,,
+2026-12-16,STOP,PUT,22-Dec-2026 25800 PE,BOTH,09:50,210.85,09:52,202.15,-500,-550,no,,,-750.0,-1000.0
