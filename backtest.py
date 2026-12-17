@@ -38,7 +38,25 @@ def load_data(yf) -> dict:
     data = {"nifty5": get("^NSEI", "60d", "5m"), "vix5": get("^INDIAVIX", "60d", "5m"), "daily": {}}
     for s in DAILY:
         data["daily"][s] = yf.Ticker(s).history(period="1y", interval="1d", auto_adjust=False)
+    parts, end = [], datetime.now(nw.IST).date() + timedelta(days=1)
+    for _ in range(4):
+        start = end - timedelta(days=7)
+        try:
+            df = yf.Ticker("^NSEI").history(start=start.isoformat(), end=end.isoformat(),
+                                            interval="1m", auto_adjust=False)
+            if df is not None and not df.empty:
+                parts.append(nw.to_ist(df))
+        except Exception as exc:  # noqa: BLE001
+            print("1-minute data not available for", start, end, exc)
+        end = start
+    one = pd.concat(parts).sort_index() if parts else pd.DataFrame()
+    data["nifty1"] = one[~one.index.duplicated()] if not one.empty else one
     return data
+
+
+def upto(df: pd.DataFrame, t: datetime) -> pd.DataFrame:
+    """Candles already closed at time t (fast: the index is sorted)."""
+    return df.iloc[: df.index.searchsorted(t - nw.CANDLE, side="right")]
 
 
 class TimeYF:
@@ -100,10 +118,17 @@ class ModelNSE:
 
 
 # ---------------------------------------------------------------- replay
-def run_day(d: date, data: dict, exp: date, mode: str, results: Path, log: list) -> None:
+def has_1m(data: dict, d: date) -> bool:
+    one = data.get("nifty1")
+    return one is not None and not one.empty and len(nw.rows_on(one, d)) >= 300
+
+
+def run_day(d: date, data: dict, exp: date, mode: str, results: Path, log: list, order: str = "auto") -> None:
+    """order (5-minute days only): auto = green candle low first, red candle high first;
+    worst / best = the open trade's adverse / favourable extreme first."""
     n5 = data["nifty5"]
     day5 = nw.rows_on(n5, d)
-    hist5 = n5[[i.date() <= d for i in n5.index]]
+    hist5 = n5[[i.date() <= d for i in n5.index]].sort_index()
     vix5 = nw.rows_on(data["vix5"], d) if not data["vix5"].empty else pd.DataFrame()
     vd = data["daily"].get("^INDIAVIX")
     vprev = None
@@ -127,22 +152,42 @@ def run_day(d: date, data: dict, exp: date, mode: str, results: Path, log: list)
     def vix_at(t):
         if vix5 is None or vix5.empty:
             return None
-        v = vix5[[i + nw.CANDLE <= t for i in vix5.index]]
+        v = upto(vix5, t)
         return float(v["Close"].iloc[-1]) if not v.empty else (vprev if vprev else None)
 
-    for s in day5.index:
-        o, h, lo, c = (float(day5.loc[s, k]) for k in ("Open", "High", "Low", "Close"))
-        path = [o, lo, h, c] if c >= o else [o, h, lo, c]
-        for k, price in enumerate(path):
-            now = s + timedelta(minutes=1 + k, seconds=5)
-            clock["t"] = now
-            nse.spot, nse.now = price, now
-            closed = hist5[[i + nw.CANDLE <= now for i in hist5.index]]
-            eng.step(now, closed, price, vix_at(now), vprev)
-            if eng.st and eng.st.closed:
+    def tick(now, price) -> bool:
+        clock["t"] = now
+        nse.spot, nse.now = price, now
+        eng.step(now, upto(hist5, now), price, vix_at(now), vprev)
+        return bool(eng.st and eng.st.closed)
+
+    def open_trade():
+        tr = eng.st.trade if eng.st else None
+        return tr if tr and not tr.get("outcome") else None
+
+    if has_1m(data, d):   # real minute-by-minute prices, like the live bot sees them
+        day1 = nw.rows_on(data["nifty1"], d)
+        for m in day1.index:
+            if tick(m + timedelta(minutes=1, seconds=5), float(day1.loc[m, "Close"])):
                 break
-        if eng.st and eng.st.closed:
-            break
+    else:
+        for s in day5.index:
+            o, h, lo, c = (float(day5.loc[s, k]) for k in ("Open", "High", "Low", "Close"))
+            if tick(s + timedelta(minutes=1, seconds=5), o):
+                break
+            tr = open_trade()
+            if tr and order != "auto":
+                bad, good = (lo, h) if tr["side"] == "CALL" else (h, lo)
+                rest = [bad, good, c] if order == "worst" else [good, bad, c]
+            else:
+                rest = [lo, h, c] if c >= o else [h, lo, c]
+            done = False
+            for k, price in enumerate(rest):
+                if tick(s + timedelta(minutes=2 + k, seconds=5), price):
+                    done = True
+                    break
+            if done:
+                break
     if eng.st and not eng.st.closed:   # end of data: close whatever is left
         end = datetime.combine(d, dtime(15, 0), nw.IST)
         clock["t"] = end
@@ -235,9 +280,11 @@ def main() -> None:
     (OUT / "data").mkdir(exist_ok=True)
     n5[[start <= i.date() <= end for i in n5.index]].to_csv(OUT / "data" / f"NSEI_5m_{month}.csv")
 
+    n1 = sum(1 for d in days if has_1m(data, d))
     report = [f"# Backtest {days[0]:%d %b} to {days[-1]:%d %b %Y}: the bot's exact rules on {len(days)} trading days",
               "", f"Run {datetime.now(nw.IST):%d %b %Y %H:%M} IST. 1 lot (65), SL −₹500, target +₹500, "
-              "exit by 2:45, second trade only after a morning target and only if LOW risk.", ""]
+              "exit by 2:45, second trade only after a morning target and only if LOW risk.",
+              f"Price data: real 1-minute candles on {n1} day(s), 5-minute candles on {len(days) - n1} day(s).", ""]
     for mode, title in (("check", "A. Full bot (with the morning market check)"),
                         ("core", "B. Chart rules only (no market check)")):
         res = OUT / f"{month}_{mode}.csv"
@@ -252,10 +299,25 @@ def main() -> None:
         if sh.exists():
             sh.rename(OUT / f"{month}_{mode}_blocked.csv")
         (OUT / f"{month}_{mode}_messages.txt").write_text("\n".join(log), encoding="utf-8")
-        report += [summarize(read_rows(res), shadows, days, title), ""]
+        report += [summarize(read_rows(res), shadows, days, title)]
+        five = [d for d in days if not has_1m(data, d)]
+        if five:
+            nets = {}
+            for order in ("worst", "best"):
+                tmp = Path(tempfile.mkdtemp()) / "r.csv"
+                for d in days:
+                    run_day(d, data, exp[d], mode, tmp, [], order)
+                tr = [r for r in read_rows(tmp) if r["outcome"] in nw.Engine.TRADE_OUTCOMES]
+                nets[order] = (sum(float(r["pnl_net"]) for r in tr), sum(1 for r in tr if float(r["pnl_net"]) > 0), len(tr))
+            w, b = nets["worst"], nets["best"]
+            report += ["", f"- **Range** (5-minute days: the order of high/low inside a candle is unknown): "
+                           f"worst case {nw.rupees(w[0])} ({w[1]}/{w[2]} wins), best case {nw.rupees(b[0])} "
+                           f"({b[1]}/{b[2]} wins)"]
+        report += [""]
     report += ["## Limits", "",
                "- Option prices are modelled (delta 0.6 plus time value shrinking to expiry), not real NSE prices.",
-               "- Inside a 5-min candle the order of high and low is assumed, so a few SL/target calls could flip.",
+               "- On 5-minute days the order of high and low inside a candle is unknown: the main result assumes "
+               "low-first on green candles and high-first on red ones, and the range shows worst and best cases.",
                "- The market check had no FII/DII or option-chain data for past days, and Asia uses full-day moves.",
                "- Real fills, slippage and missed alerts are not included. Past results don't predict future ones."]
     (OUT / f"{month}_report.md").write_text("\n".join(report), encoding="utf-8")
