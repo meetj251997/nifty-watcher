@@ -54,7 +54,7 @@ I'll only send ENTER for CALLS only.
 High 22595 | Low 22508 | Width 88 pts
 CALL trigger: 5-min close above 22600
 PUT trigger: 5-min close below 22503
-Nifty is above its 20-EMA (22469) | VIX 14.35 (-0.7%)
+Nifty is above its 20-EMA (22470) | VIX 14.35 (-0.7%)
 Watching until 11:30 AM. I'll warn you before any entry.
 09:51 ✅ BUY NIFTY 22550 CE (06 Oct), 1 lot (65 qty)
 Buy at: ₹110.50
@@ -164,7 +164,7 @@ Nifty is below its 20-EMA (22558) | VIX 14.20 (+2.3%)
 Watching until 11:30 AM. I'll warn you before any entry.
 09:49 ⚠️ GET READY: BUY NIFTY 22500 PE (13 Oct)
 Only if a 5-min candle closes below 22,455 (Nifty now 22,469).
-Premium now ≈ ₹159.93. Keep the Groww order ready. Don't buy yet.
+Premium now ≈ ₹159.81. Keep the Groww order ready. Don't buy yet.
 10:36 ✅ BUY NIFTY 22500 PE (13 Oct), 1 lot (65 qty)
 Buy at: ₹169.32
 SL: ₹161.65 (−₹500)
@@ -277,7 +277,7 @@ Today: PUTS ONLY
 🔴 India VIX yesterday +6.1%
 ❔ FII/DII: n/a
 🔴 Yesterday: closed near its low at 22,363, 3-day trend down
-⚪ Gap at open +0.00%
+⚪ Gap at open +0.02%
 ❔ Option chain: n/a
 Score -3 (0 🟢 vs 3 🔴)
 I'll only send ENTER for PUTS only.
@@ -402,7 +402,7 @@ Today: CALLS ONLY
 ⚪ India VIX yesterday -4.1%
 ❔ FII/DII: n/a
 🟢 Yesterday: closed near its high at 22,997, 3-day trend up
-⚪ Gap at open +0.23%
+⚪ Gap at open +0.25%
 ❔ Option chain: n/a
 Score +2 (2 🟢 vs 0 🔴)
 I'll only send ENTER for CALLS only.
@@ -803,26 +803,41 @@ Watching until 11:30 AM. I'll warn you before any entry.
 Only if a 5-min candle closes above 22,774 (Nifty now 22,768).
 Premium now ≈ ₹181.74. Keep the Groww order ready. Don't buy yet.
 10:11 ✅ BUY NIFTY 22750 CE (03 Nov), 1 lot (65 qty)
-Buy at: ₹167.03
-SL: ₹159.35 (−₹500)
-Target: ₹174.75 (+₹500)
+Buy at: ₹157.70
+SL: ₹150.05 (−₹500)
+Target: ₹165.40 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · mixed-direction day
   · entry 24 pts past the breakout
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke above the opening range (22,770) · calls or puts (the chart decides) day ✅
-10:13 🛑 SELL NIFTY 22750 CE now: SL hit (≈ ₹154.08, −₹500). Done for today, no re-entry.
-10:18 📋 Paper trade summary, Thu 29 Oct
+10:13 🎯 SELL NIFTY 22750 CE now: target hit (≈ ₹167.88, +₹500). Morning trade done ✅
+10:13 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
+13:01 📊 Midday range (11:30-1:00) set
+High 22871 | Low 22799 | Width 72 pts
+CALL trigger: 5-min close above 22876
+PUT trigger: 5-min close below 22794
+Nifty is below its 20-EMA (22837) | VIX 15.52 (-4.5%)
+Watching until 2:30 PM. I'll warn you before any entry.
+13:33 ⚠️ GET READY: BUY NIFTY 22850 CE (03 Nov)
+Only if a 5-min candle closes above 22,876 (Nifty now 22,868).
+Premium now ≈ ₹150.25. Keep the Groww order ready. Don't buy yet.
+(2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
+13:56 🚫 CALL breakout above the midday range at 22892, but it's HIGH risk (mixed-direction day; VIX moving fast (-5.1%)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
+14:26 🏃 Nifty closed 36 pts above the midday range in one go (22907). Too late to chase. No entry on this move.
+14:31 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
+14:31 📋 Paper trade summary, Thu 29 Oct
 Trade: BUY NIFTY 22750 CE (03 Nov)
-Entry ₹167.03 at 10:11 → exit ₹154.08 at 10:13, 🛑 SL
-Result: −₹500, about −₹550 after charges
+Entry ₹157.70 at 10:11 → exit ₹167.88 at 10:13, 🎯 target
+Result: +₹500, about +₹450 after charges
 Risk at entry: MEDIUM
-What if SL was wider: ₹750: 🛑 −₹750 | ₹1,000: 🎯 +₹500
-Scorecard: 10 trade(s) in 19 day(s) | 5 win, 5 loss | win rate 50% (below the ~55% needed) | net −₹500
-SL comparison (10 trade(s)): SL ₹500: −₹500 (5/10 wins) | SL ₹750: −₹1,623 (5/10 wins) | SL ₹1,000: −₹1,123 (6/10 wins)
-Risk check: LOW 2/4 wins | MEDIUM 2/5 wins | HIGH 1/1 wins
+What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
+Skipped signals: CALL (2nd trade not LOW risk) 🎯 would have won +₹500
+Scorecard: 10 trade(s) in 19 day(s) | 6 win, 4 loss | win rate 60% (above the ~55% needed) | net +₹500
+SL comparison (10 trade(s)): SL ₹500: +₹500 (6/10 wins) | SL ₹750: −₹373 (6/10 wins) | SL ₹1,000: −₹1,123 (6/10 wins)
+Risk check: LOW 2/4 wins | MEDIUM 3/5 wins | HIGH 1/1 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 1 → 0 would have won, 1 not → saved ₹550 ✅
+• 2nd trade not LOW risk: blocked 2 → 1 would have won, 1 not → saved ₹100 ✅
 • market check: blocked 11 → 8 would have won, 3 not → cost ₹1,950 ❌
 • range too wide: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
 • skip day: blocked 4 → 4 would have won, 0 not → cost ₹1,800 ❌
@@ -869,8 +884,8 @@ PUT trigger: 5-min close below 23025
 Nifty is above its 20-EMA (23073) | VIX 15.37 (+1.7%)
 Watching until 2:30 PM. I'll warn you before any entry.
 13:01 ⚠️ GET READY: BUY NIFTY 23050 CE (03 Nov)
-Only if a 5-min candle closes above 23,123 (Nifty now 23,109).
-Premium now ≈ ₹161.10. Keep the Groww order ready. Don't buy yet.
+Only if a 5-min candle closes above 23,123 (Nifty now 23,108).
+Premium now ≈ ₹161.01. Keep the Groww order ready. Don't buy yet.
 (2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
 13:43 ⚠️ GET READY: BUY NIFTY 23050 PE (03 Nov)
 Only if a 5-min candle closes below 23,025 (Nifty now 23,029).
@@ -885,11 +900,11 @@ Result: +₹500, about +₹450 after charges
 Risk at entry: LOW
 What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
 Skipped signals: PUT (2nd trade not LOW risk) 🛑 would have lost −₹500
-Scorecard: 11 trade(s) in 20 day(s) | 6 win, 5 loss | win rate 55% (below the ~55% needed) | net −₹50
-SL comparison (11 trade(s)): SL ₹500: −₹50 (6/11 wins) | SL ₹750: −₹1,173 (6/11 wins) | SL ₹1,000: −₹673 (7/11 wins)
-Risk check: LOW 3/5 wins | MEDIUM 2/5 wins | HIGH 1/1 wins
+Scorecard: 11 trade(s) in 20 day(s) | 7 win, 4 loss | win rate 64% (above the ~55% needed) | net +₹950
+SL comparison (11 trade(s)): SL ₹500: +₹950 (7/11 wins) | SL ₹750: +₹77 (7/11 wins) | SL ₹1,000: −₹673 (7/11 wins)
+Risk check: LOW 3/5 wins | MEDIUM 3/5 wins | HIGH 1/1 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 2 → 0 would have won, 2 not → saved ₹1,100 ✅
+• 2nd trade not LOW risk: blocked 3 → 1 would have won, 2 not → saved ₹650 ✅
 • market check: blocked 11 → 8 would have won, 3 not → cost ₹1,950 ❌
 • range too wide: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
 • skip day: blocked 4 → 4 would have won, 0 not → cost ₹1,800 ❌
