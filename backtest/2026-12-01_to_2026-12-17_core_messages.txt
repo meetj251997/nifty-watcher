@@ -1,58 +1,46 @@
 
 ===== Tue 01 Dec 2026 (expiry 01 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 26077 | Low 25934 | Width 143 pts
 CALL trigger: 5-min close above 26082
 PUT trigger: 5-min close below 25929
 Nifty is above its 20-EMA (25982) | VIX 16.07 (-0.6%)
 Watching until 11:30 AM. I'll warn you before any entry.
 10:24 ⚠️ GET READY: BUY NIFTY 26000 PE (01 Dec)
-Only if a 5-min candle closes below 25,929 (Nifty now 25,936).
-Premium now ≈ ₹81.65. Keep the Groww order ready. Don't buy yet.
-10:31 ✅ BUY NIFTY 25950 PE (01 Dec), 1 lot (65 qty)
-Buy at: ₹57.75
+Only if a 5-min candle closes below 25,929 (Nifty now 25,934).
+Premium now ≈ ₹82.70. Keep the Groww order ready. Don't buy yet.
+10:30 ✅ BUY NIFTY 25950 PE (01 Dec), 1 lot (65 qty)
+Buy at: ₹57.78
 SL: ₹50.10 (−₹500)
-Target: ₹65.45 (+₹500)
+Target: ₹65.50 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · expiry day (fast premium decay)
   · wide range (143 pts, volatile)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the opening range (25,934)
-10:32 🎯 SELL NIFTY 25950 PE now: target hit (≈ ₹68.82, +₹500). Morning trade done ✅
-10:32 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
-13:01 📊 Midday range (11:30-1:00) set
-High 26022 | Low 25864 | Width 158 pts
-CALL trigger: 5-min close above 26027
-PUT trigger: 5-min close below 25859
-Nifty is below its 20-EMA (25929) | VIX 15.99 (-1.1%)
-Watching until 2:30 PM. I'll warn you before any entry.
-13:53 ⚠️ GET READY: BUY NIFTY 25900 PE (01 Dec)
-Only if a 5-min candle closes below 25,859 (Nifty now 25,869).
-Premium now ≈ ₹55.02. Keep the Groww order ready. Don't buy yet.
-(2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
-14:31 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
-14:31 📋 Paper trade summary, Tue 01 Dec
+10:34 🛑 SELL NIFTY 25950 PE now: SL hit (≈ ₹46.89, −₹500). Done for today, no re-entry.
+10:35 📋 Paper trade summary, Tue 01 Dec
 Trade: BUY NIFTY 25950 PE (01 Dec)
-Entry ₹57.75 at 10:31 → exit ₹68.82 at 10:32, 🎯 target
-Result: +₹500, about +₹450 after charges
+Entry ₹57.78 at 10:30 → exit ₹46.89 at 10:34, 🛑 SL
+Result: −₹500, about −₹550 after charges
 Risk at entry: MEDIUM
-What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
-Scorecard: 1 trade(s) in 1 day(s) | 1 win, 0 loss | win rate 100% (above the ~55% needed) | net +₹450
-SL comparison (1 trade(s)): SL ₹500: +₹450 (1/1 wins) | SL ₹750: +₹450 (1/1 wins) | SL ₹1,000: +₹450 (1/1 wins)
-Risk check: MEDIUM 1/1 wins
+What if SL was wider: ₹750: ❌ −₹474 | ₹1,000: ❌ −₹474
+Scorecard: 1 trade(s) in 1 day(s) | 0 win, 1 loss | win rate 0% (below the ~55% needed) | net −₹550
+SL comparison (1 trade(s)): SL ₹500: −₹550 (0/1 wins) | SL ₹750: −₹524 (0/1 wins) | SL ₹1,000: −₹524 (0/1 wins)
+Risk check: MEDIUM 0/1 wins
 
 ===== Wed 02 Dec 2026 (expiry 08 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25809 | Low 25646 | Width 163 pts
 CALL trigger: 5-min close above 25814
 PUT trigger: 5-min close below 25641
 Nifty is below its 20-EMA (25821) | VIX 15.99 (+1.4%)
 Watching until 11:30 AM. I'll warn you before any entry.
 09:48 ⚠️ GET READY: BUY NIFTY 25700 PE (08 Dec)
-Only if a 5-min candle closes below 25,641 (Nifty now 25,647).
-Premium now ≈ ₹185.36. Keep the Groww order ready. Don't buy yet.
-09:56 ✅ BUY NIFTY 25700 PE (08 Dec), 1 lot (65 qty)
+Only if a 5-min candle closes below 25,641 (Nifty now 25,650).
+Premium now ≈ ₹183.68. Keep the Groww order ready. Don't buy yet.
+09:55 ✅ BUY NIFTY 25700 PE (08 Dec), 1 lot (65 qty)
 Buy at: ₹191.21
 SL: ₹183.55 (−₹500)
 Target: ₹198.95 (+₹500)
@@ -62,445 +50,452 @@ Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · tight SL (4.0% of premium, noise can hit it)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the opening range (25,646)
-10:03 🎯 SELL NIFTY 25700 PE now: target hit (≈ ₹203.21, +₹500). Morning trade done ✅
-10:03 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
-13:01 📊 Midday range (11:30-1:00) set
+10:02 🎯 SELL NIFTY 25700 PE now: target hit (≈ ₹202.74, +₹500). Morning trade done ✅
+10:02 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
+13:00 📊 Midday range (11:30-1:00) set
 High 25636 | Low 25537 | Width 99 pts
 CALL trigger: 5-min close above 25641
 PUT trigger: 5-min close below 25532
 Nifty is above its 20-EMA (25596) | VIX 16.21 (+2.8%)
 Watching until 2:30 PM. I'll warn you before any entry.
-13:03 ⚠️ GET READY: BUY NIFTY 25600 CE (08 Dec)
+13:05 ⚠️ GET READY: BUY NIFTY 25600 CE (08 Dec)
 Only if a 5-min candle closes above 25,641 (Nifty now 25,632).
-Premium now ≈ ₹171.31. Keep the Groww order ready. Don't buy yet.
+Premium now ≈ ₹171.15. Keep the Groww order ready. Don't buy yet.
 (2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
-13:21 🚫 CALL breakout above the midday range at 25649, but it's MEDIUM risk (no market check today; afternoon entry (less time to work)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
-14:31 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
-14:31 📋 Paper trade summary, Wed 02 Dec
+13:20 🚫 CALL breakout above the midday range at 25649, but it's MEDIUM risk (no market check today; afternoon entry (less time to work)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
+14:30 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
+14:30 📋 Paper trade summary, Wed 02 Dec
 Trade: BUY NIFTY 25700 PE (08 Dec)
-Entry ₹191.21 at 09:56 → exit ₹203.21 at 10:03, 🎯 target
+Entry ₹191.21 at 09:55 → exit ₹202.74 at 10:02, 🎯 target
 Result: +₹500, about +₹450 after charges
 Risk at entry: MEDIUM
 What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
 Skipped signals: CALL (2nd trade not LOW risk) 🛑 would have lost −₹500
-Scorecard: 2 trade(s) in 2 day(s) | 2 win, 0 loss | win rate 100% (above the ~55% needed) | net +₹900
-SL comparison (2 trade(s)): SL ₹500: +₹900 (2/2 wins) | SL ₹750: +₹900 (2/2 wins) | SL ₹1,000: +₹900 (2/2 wins)
-Risk check: MEDIUM 2/2 wins
+Scorecard: 2 trade(s) in 2 day(s) | 1 win, 1 loss | win rate 50% (below the ~55% needed) | net −₹100
+SL comparison (2 trade(s)): SL ₹500: −₹100 (1/2 wins) | SL ₹750: −₹74 (1/2 wins) | SL ₹1,000: −₹74 (1/2 wins)
+Risk check: MEDIUM 1/2 wins
 Filters so far:
 • 2nd trade not LOW risk: blocked 1 → 0 would have won, 1 not → saved ₹550 ✅
 
 ===== Thu 03 Dec 2026 (expiry 08 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25820 | Low 25677 | Width 143 pts
 CALL trigger: 5-min close above 25825
 PUT trigger: 5-min close below 25672
 Nifty is above its 20-EMA (25667) | VIX 15.38 (-4.5%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:51 🚫 Breakout below the opening range at 25655, but signals conflict (VIX falling -5.9%). No trade.
-09:56 🏃 Nifty closed 53 pts below the opening range in one go (25624). Too late to chase. No entry on this move.
-11:31 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
-13:01 📊 Midday range (11:30-1:00) set
+09:50 🚫 Breakout below the opening range at 25655, but signals conflict (VIX falling -5.9%). No trade.
+09:55 🏃 Nifty closed 53 pts below the opening range in one go (25624). Too late to chase. No entry on this move.
+11:30 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
+13:00 📊 Midday range (11:30-1:00) set
 High 25647 | Low 25481 | Width 166 pts
 CALL trigger: 5-min close above 25652
 PUT trigger: 5-min close below 25476
 Nifty is below its 20-EMA (25541) | VIX 15.77 (-2.0%)
 Watching until 2:30 PM. I'll warn you before any entry.
-14:31 🛑 2:30 PM: no trade today. That's fine: no trade is a good trade when the setup isn't there. Done for today.
-14:31 📋 Paper trade summary, Thu 03 Dec
+14:30 🛑 2:30 PM: no trade today. That's fine: no trade is a good trade when the setup isn't there. Done for today.
+14:30 📋 Paper trade summary, Thu 03 Dec
 No trade today (no clean setup).
 Skipped signals: PUT (trend/VIX) 🎯 would have won +₹500
-Scorecard: 2 trade(s) in 3 day(s) | 2 win, 0 loss | win rate 100% (above the ~55% needed) | net +₹900
-SL comparison (2 trade(s)): SL ₹500: +₹900 (2/2 wins) | SL ₹750: +₹900 (2/2 wins) | SL ₹1,000: +₹900 (2/2 wins)
-Risk check: MEDIUM 2/2 wins
+Scorecard: 2 trade(s) in 3 day(s) | 1 win, 1 loss | win rate 50% (below the ~55% needed) | net −₹100
+SL comparison (2 trade(s)): SL ₹500: −₹100 (1/2 wins) | SL ₹750: −₹74 (1/2 wins) | SL ₹1,000: −₹74 (1/2 wins)
+Risk check: MEDIUM 1/2 wins
 Filters so far:
 • 2nd trade not LOW risk: blocked 1 → 0 would have won, 1 not → saved ₹550 ✅
 • trend/VIX: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 
 ===== Fri 04 Dec 2026 (expiry 08 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25684 | Low 25567 | Width 116 pts
 CALL trigger: 5-min close above 25689
 PUT trigger: 5-min close below 25562
 Nifty is below its 20-EMA (25606) | VIX 15.76 (+2.9%)
 Watching until 11:30 AM. I'll warn you before any entry.
-10:06 🏃 Nifty closed 62 pts below the opening range in one go (25506). Too late to chase. No entry on this move.
-10:21 ✅ BUY NIFTY 25650 CE (08 Dec), 1 lot (65 qty)
-Buy at: ₹167.92
-SL: ₹160.25 (−₹500)
-Target: ₹175.65 (+₹500)
+10:05 🏃 Nifty closed 62 pts below the opening range in one go (25506). Too late to chase. No entry on this move.
+10:07 ⚠️ GET READY: BUY NIFTY 25600 PE (08 Dec)
+Only if a 5-min candle closes below 25,562 (Nifty now 25,576).
+Premium now ≈ ₹141.81. Keep the Groww order ready. Don't buy yet.
+10:20 ✅ BUY NIFTY 25650 CE (08 Dec), 1 lot (65 qty)
+Buy at: ₹167.15
+SL: ₹159.50 (−₹500)
+Target: ₹174.85 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · entry 32 pts past the breakout
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke above the opening range (25,684)
-10:22 🎯 SELL NIFTY 25650 CE now: target hit (≈ ₹176.86, +₹500). Morning trade done ✅
-10:22 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
-13:01 📊 Midday range (11:30-1:00) set
-High 25798 | Low 25668 | Width 130 pts
-CALL trigger: 5-min close above 25803
-PUT trigger: 5-min close below 25663
-Nifty is below its 20-EMA (25705) | VIX 15.30 (-0.0%)
-Watching until 2:30 PM. I'll warn you before any entry.
-13:03 ⚠️ GET READY: BUY NIFTY 25700 PE (08 Dec)
-Only if a 5-min candle closes below 25,663 (Nifty now 25,671).
-Premium now ≈ ₹143.17. Keep the Groww order ready. Don't buy yet.
-(2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
-14:31 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
-14:31 📋 Paper trade summary, Fri 04 Dec
+10:24 🛑 SELL NIFTY 25650 CE now: SL hit (≈ ₹149.36, −₹500). Done for today, no re-entry.
+10:24 📋 Paper trade summary, Fri 04 Dec
 Trade: BUY NIFTY 25650 CE (08 Dec)
-Entry ₹167.92 at 10:21 → exit ₹176.86 at 10:22, 🎯 target
-Result: +₹500, about +₹450 after charges
+Entry ₹167.15 at 10:20 → exit ₹149.36 at 10:24, 🛑 SL
+Result: −₹500, about −₹550 after charges
 Risk at entry: MEDIUM
-What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
+What if SL was wider: ₹750: 🛑 −₹750 | ₹1,000: 🛑 −₹1,000
 Skipped signals: PUT (too late to chase) 🎯 would have won +₹500
-Scorecard: 3 trade(s) in 4 day(s) | 3 win, 0 loss | win rate 100% (above the ~55% needed) | net +₹1,350
-SL comparison (3 trade(s)): SL ₹500: +₹1,350 (3/3 wins) | SL ₹750: +₹1,350 (3/3 wins) | SL ₹1,000: +₹1,350 (3/3 wins)
-Risk check: MEDIUM 3/3 wins
+Scorecard: 3 trade(s) in 4 day(s) | 1 win, 2 loss | win rate 33% (below the ~55% needed) | net −₹650
+SL comparison (3 trade(s)): SL ₹500: −₹650 (1/3 wins) | SL ₹750: −₹874 (1/3 wins) | SL ₹1,000: −₹1,124 (1/3 wins)
+Risk check: MEDIUM 1/3 wins
 Filters so far:
 • 2nd trade not LOW risk: blocked 1 → 0 would have won, 1 not → saved ₹550 ✅
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 
 ===== Mon 07 Dec 2026 (expiry 08 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25792 | Low 25689 | Width 103 pts
 CALL trigger: 5-min close above 25797
 PUT trigger: 5-min close below 25684
 Nifty is above its 20-EMA (25741) | VIX 15.12 (+0.4%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:46 ⚠️ GET READY: BUY NIFTY 25750 CE (08 Dec)
+09:45 ⚠️ GET READY: BUY NIFTY 25750 CE (08 Dec)
 Only if a 5-min candle closes above 25,797 (Nifty now 25,791).
-Premium now ≈ ₹99.03. Keep the Groww order ready. Don't buy yet.
+Premium now ≈ ₹98.99. Keep the Groww order ready. Don't buy yet.
 10:17 ⚠️ GET READY: BUY NIFTY 25750 PE (08 Dec)
-Only if a 5-min candle closes below 25,684 (Nifty now 25,693).
-Premium now ≈ ₹108.05. Keep the Groww order ready. Don't buy yet.
-11:31 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
-13:01 📊 Midday range (11:30-1:00) set
+Only if a 5-min candle closes below 25,684 (Nifty now 25,694).
+Premium now ≈ ₹107.36. Keep the Groww order ready. Don't buy yet.
+11:30 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
+13:00 📊 Midday range (11:30-1:00) set
 High 25776 | Low 25677 | Width 99 pts
 CALL trigger: 5-min close above 25782
 PUT trigger: 5-min close below 25672
 Nifty is above its 20-EMA (25750) | VIX 15.17 (+0.7%)
 Watching until 2:30 PM. I'll warn you before any entry.
-14:31 🛑 2:30 PM: no trade today. That's fine: no trade is a good trade when the setup isn't there. Done for today.
-14:31 📋 Paper trade summary, Mon 07 Dec
+14:30 🛑 2:30 PM: no trade today. That's fine: no trade is a good trade when the setup isn't there. Done for today.
+14:30 📋 Paper trade summary, Mon 07 Dec
 No trade today (no clean setup).
-Scorecard: 3 trade(s) in 5 day(s) | 3 win, 0 loss | win rate 100% (above the ~55% needed) | net +₹1,350
-SL comparison (3 trade(s)): SL ₹500: +₹1,350 (3/3 wins) | SL ₹750: +₹1,350 (3/3 wins) | SL ₹1,000: +₹1,350 (3/3 wins)
-Risk check: MEDIUM 3/3 wins
+Scorecard: 3 trade(s) in 5 day(s) | 1 win, 2 loss | win rate 33% (below the ~55% needed) | net −₹650
+SL comparison (3 trade(s)): SL ₹500: −₹650 (1/3 wins) | SL ₹750: −₹874 (1/3 wins) | SL ₹1,000: −₹1,124 (1/3 wins)
+Risk check: MEDIUM 1/3 wins
 Filters so far:
 • 2nd trade not LOW risk: blocked 1 → 0 would have won, 1 not → saved ₹550 ✅
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 
 ===== Tue 08 Dec 2026 (expiry 08 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25973 | Low 25876 | Width 97 pts
 CALL trigger: 5-min close above 25978
 PUT trigger: 5-min close below 25871
 Nifty is above its 20-EMA (25863) | VIX 14.37 (-3.9%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:46 ⚠️ GET READY: BUY NIFTY 25950 CE (08 Dec)
-Only if a 5-min candle closes above 25,978 (Nifty now 25,971).
-Premium now ≈ ₹56.49. Keep the Groww order ready. Don't buy yet.
-10:11 ✅ BUY NIFTY 25950 CE (08 Dec), 1 lot (65 qty)
-Buy at: ₹68.80
-SL: ₹61.15 (−₹500)
-Target: ₹76.50 (+₹500)
+09:45 ⚠️ GET READY: BUY NIFTY 25950 CE (08 Dec)
+Only if a 5-min candle closes above 25,978 (Nifty now 25,969).
+Premium now ≈ ₹55.71. Keep the Groww order ready. Don't buy yet.
+10:10 ✅ BUY NIFTY 25950 CE (08 Dec), 1 lot (65 qty)
+Buy at: ₹67.66
+SL: ₹60.00 (−₹500)
+Target: ₹75.40 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · VIX moving fast (-5.4%)
   · expiry day (fast premium decay)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke above the opening range (25,973)
-10:12 🛑 SELL NIFTY 25950 CE now: SL hit (≈ ₹60.28, −₹500). Done for today, no re-entry.
-10:13 📋 Paper trade summary, Tue 08 Dec
+10:15 🎯 SELL NIFTY 25950 CE now: target hit (≈ ₹76.72, +₹500). Morning trade done ✅
+10:15 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
+13:00 📊 Midday range (11:30-1:00) set
+High 26142 | Low 26006 | Width 136 pts
+CALL trigger: 5-min close above 26147
+PUT trigger: 5-min close below 26001
+Nifty is below its 20-EMA (26042) | VIX 14.47 (-3.3%)
+Watching until 2:30 PM. I'll warn you before any entry.
+13:20 🚫 PUT breakout below the midday range at 25987, but it's MEDIUM risk (no market check today; expiry day (fast premium decay)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
+13:21 ⚠️ GET READY: BUY NIFTY 26050 PE (08 Dec)
+Only if a 5-min candle closes below 26,001 (Nifty now 26,009).
+Premium now ≈ ₹62.23. Keep the Groww order ready. Don't buy yet.
+(2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
+13:35 🚫 Breakout below the midday range at 25995, but signals conflict (VIX falling -3.4%). No trade.
+14:15 🏃 Nifty closed 35 pts below the midday range in one go (25971). Too late to chase. No entry on this move.
+14:30 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
+14:30 📋 Paper trade summary, Tue 08 Dec
 Trade: BUY NIFTY 25950 CE (08 Dec)
-Entry ₹68.80 at 10:11 → exit ₹60.28 at 10:12, 🛑 SL
-Result: −₹500, about −₹550 after charges
+Entry ₹67.66 at 10:10 → exit ₹76.72 at 10:15, 🎯 target
+Result: +₹500, about +₹450 after charges
 Risk at entry: MEDIUM
 What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
-Scorecard: 4 trade(s) in 6 day(s) | 3 win, 1 loss | win rate 75% (above the ~55% needed) | net +₹800
-SL comparison (4 trade(s)): SL ₹500: +₹800 (3/4 wins) | SL ₹750: +₹1,800 (4/4 wins) | SL ₹1,000: +₹1,800 (4/4 wins)
-Risk check: MEDIUM 3/4 wins
+Skipped signals: PUT (2nd trade not LOW risk) 🛑 would have lost −₹500
+Scorecard: 4 trade(s) in 6 day(s) | 2 win, 2 loss | win rate 50% (below the ~55% needed) | net −₹200
+SL comparison (4 trade(s)): SL ₹500: −₹200 (2/4 wins) | SL ₹750: −₹424 (2/4 wins) | SL ₹1,000: −₹674 (2/4 wins)
+Risk check: MEDIUM 2/4 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 1 → 0 would have won, 1 not → saved ₹550 ✅
+• 2nd trade not LOW risk: blocked 2 → 0 would have won, 2 not → saved ₹1,100 ✅
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 
 ===== Wed 09 Dec 2026 (expiry 15 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 26037 | Low 25913 | Width 123 pts
 CALL trigger: 5-min close above 26042
 PUT trigger: 5-min close below 25908
 Nifty is above its 20-EMA (25974) | VIX 14.44 (+0.0%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:46 ⚠️ GET READY: BUY NIFTY 26000 CE (15 Dec)
+09:45 ⚠️ GET READY: BUY NIFTY 26000 CE (15 Dec)
 Only if a 5-min candle closes above 26,042 (Nifty now 26,035).
-Premium now ≈ ₹174.55. Keep the Groww order ready. Don't buy yet.
-10:28 ⚠️ GET READY: BUY NIFTY 25950 PE (15 Dec)
+Premium now ≈ ₹174.70. Keep the Groww order ready. Don't buy yet.
+10:33 ⚠️ GET READY: BUY NIFTY 25950 PE (15 Dec)
 Only if a 5-min candle closes below 25,908 (Nifty now 25,923).
-Premium now ≈ ₹169.37. Keep the Groww order ready. Don't buy yet.
-10:46 ✅ BUY NIFTY 25950 PE (15 Dec), 1 lot (65 qty)
-Buy at: ₹179.85
-SL: ₹172.20 (−₹500)
-Target: ₹187.55 (+₹500)
+Premium now ≈ ₹169.21. Keep the Groww order ready. Don't buy yet.
+10:45 ✅ BUY NIFTY 25950 PE (15 Dec), 1 lot (65 qty)
+Buy at: ₹179.71
+SL: ₹172.05 (−₹500)
+Target: ₹187.45 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · tight SL (4.3% of premium, noise can hit it)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the opening range (25,913)
-10:48 🎯 SELL NIFTY 25950 PE now: target hit (≈ ₹190.60, +₹500). Morning trade done ✅
-10:48 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
-13:01 📊 Midday range (11:30-1:00) set
+10:47 🎯 SELL NIFTY 25950 PE now: target hit (≈ ₹188.81, +₹500). Morning trade done ✅
+10:47 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
+13:00 📊 Midday range (11:30-1:00) set
 High 25967 | Low 25913 | Width 54 pts
 CALL trigger: 5-min close above 25972
 PUT trigger: 5-min close below 25908
 Nifty is above its 20-EMA (25938) | VIX 14.43 (+0.0%)
 Watching until 2:30 PM. I'll warn you before any entry.
-13:08 ⚠️ GET READY: BUY NIFTY 25950 PE (15 Dec)
-Only if a 5-min candle closes below 25,908 (Nifty now 25,910).
-Premium now ≈ ₹175.53. Keep the Groww order ready. Don't buy yet.
+13:06 ⚠️ GET READY: BUY NIFTY 25950 PE (15 Dec)
+Only if a 5-min candle closes below 25,908 (Nifty now 25,912).
+Premium now ≈ ₹174.83. Keep the Groww order ready. Don't buy yet.
 (2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
-13:16 🚫 PUT breakout below the midday range at 25899, but it's MEDIUM risk (no market check today; afternoon entry (less time to work)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
-13:31 🏃 Nifty closed 37 pts below the midday range in one go (25876). Too late to chase. No entry on this move.
-14:31 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
-14:31 📋 Paper trade summary, Wed 09 Dec
+13:15 🚫 PUT breakout below the midday range at 25899, but it's MEDIUM risk (no market check today; afternoon entry (less time to work)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
+13:30 🏃 Nifty closed 37 pts below the midday range in one go (25876). Too late to chase. No entry on this move.
+14:30 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
+14:30 📋 Paper trade summary, Wed 09 Dec
 Trade: BUY NIFTY 25950 PE (15 Dec)
-Entry ₹179.85 at 10:46 → exit ₹190.60 at 10:48, 🎯 target
+Entry ₹179.71 at 10:45 → exit ₹188.81 at 10:47, 🎯 target
 Result: +₹500, about +₹450 after charges
 Risk at entry: MEDIUM
 What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
 Skipped signals: PUT (2nd trade not LOW risk) 🎯 would have won +₹500
-Scorecard: 5 trade(s) in 7 day(s) | 4 win, 1 loss | win rate 80% (above the ~55% needed) | net +₹1,250
-SL comparison (5 trade(s)): SL ₹500: +₹1,250 (4/5 wins) | SL ₹750: +₹2,250 (5/5 wins) | SL ₹1,000: +₹2,250 (5/5 wins)
-Risk check: MEDIUM 4/5 wins
+Scorecard: 5 trade(s) in 7 day(s) | 3 win, 2 loss | win rate 60% (above the ~55% needed) | net +₹250
+SL comparison (5 trade(s)): SL ₹500: +₹250 (3/5 wins) | SL ₹750: +₹26 (3/5 wins) | SL ₹1,000: −₹224 (3/5 wins)
+Risk check: MEDIUM 3/5 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 2 → 1 would have won, 1 not → saved ₹100 ✅
+• 2nd trade not LOW risk: blocked 3 → 1 would have won, 2 not → saved ₹650 ✅
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 
 ===== Thu 10 Dec 2026 (expiry 15 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 26008 | Low 25833 | Width 176 pts
 CALL trigger: 5-min close above 26013
 PUT trigger: 5-min close below 25828
 Nifty is above its 20-EMA (25927) | VIX 14.23 (-1.5%)
 Watching until 11:30 AM. I'll warn you before any entry.
-11:31 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
-13:01 📊 Midday range (11:30-1:00) set
+11:30 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
+13:00 📊 Midday range (11:30-1:00) set
 High 25895 | Low 25827 | Width 68 pts
 CALL trigger: 5-min close above 25900
 PUT trigger: 5-min close below 25822
 Nifty is below its 20-EMA (25861) | VIX 14.13 (-2.2%)
 Watching until 2:30 PM. I'll warn you before any entry.
-13:03 ⚠️ GET READY: BUY NIFTY 25850 PE (15 Dec)
-Only if a 5-min candle closes below 25,822 (Nifty now 25,836).
-Premium now ≈ ₹147.64. Keep the Groww order ready. Don't buy yet.
-13:16 ✅ BUY NIFTY 25850 PE (15 Dec), 1 lot (65 qty)
-Buy at: ₹156.38
-SL: ₹148.70 (−₹500)
-Target: ₹164.10 (+₹500)
+13:07 ⚠️ GET READY: BUY NIFTY 25850 PE (15 Dec)
+Only if a 5-min candle closes below 25,822 (Nifty now 25,832).
+Premium now ≈ ₹149.95. Keep the Groww order ready. Don't buy yet.
+13:15 ✅ BUY NIFTY 25850 PE (15 Dec), 1 lot (65 qty)
+Buy at: ₹157.80
+SL: ₹150.15 (−₹500)
+Target: ₹165.50 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · afternoon entry (less time to work)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the midday range (25,827)
-13:18 🎯 SELL NIFTY 25850 PE now: target hit (≈ ₹170.28, +₹500). Done for today ✅
-13:18 📋 Paper trade summary, Thu 10 Dec
+13:17 🎯 SELL NIFTY 25850 PE now: target hit (≈ ₹168.34, +₹500). Done for today ✅
+13:17 📋 Paper trade summary, Thu 10 Dec
 Trade: BUY NIFTY 25850 PE (15 Dec)
-Entry ₹156.38 at 13:16 → exit ₹170.28 at 13:18, 🎯 target
+Entry ₹157.80 at 13:15 → exit ₹168.34 at 13:17, 🎯 target
 Result: +₹500, about +₹450 after charges
 Risk at entry: MEDIUM
 What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
-Scorecard: 6 trade(s) in 8 day(s) | 5 win, 1 loss | win rate 83% (above the ~55% needed) | net +₹1,700
-SL comparison (6 trade(s)): SL ₹500: +₹1,700 (5/6 wins) | SL ₹750: +₹2,700 (6/6 wins) | SL ₹1,000: +₹2,700 (6/6 wins)
-Risk check: MEDIUM 5/6 wins
+Scorecard: 6 trade(s) in 8 day(s) | 4 win, 2 loss | win rate 67% (above the ~55% needed) | net +₹700
+SL comparison (6 trade(s)): SL ₹500: +₹700 (4/6 wins) | SL ₹750: +₹476 (4/6 wins) | SL ₹1,000: +₹226 (4/6 wins)
+Risk check: MEDIUM 4/6 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 2 → 1 would have won, 1 not → saved ₹100 ✅
+• 2nd trade not LOW risk: blocked 3 → 1 would have won, 2 not → saved ₹650 ✅
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 
 ===== Fri 11 Dec 2026 (expiry 15 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25729 | Low 25552 | Width 177 pts
 CALL trigger: 5-min close above 25734
 PUT trigger: 5-min close below 25547
 Nifty is below its 20-EMA (25721) | VIX 15.08 (+3.9%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:56 🚫 Breakout above the opening range at 25735, but signals conflict (VIX rising +3.2%). No trade.
-11:31 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
-13:01 📊 Midday range (11:30-1:00) set
+09:55 🚫 Breakout above the opening range at 25735, but signals conflict (VIX rising +3.2%). No trade.
+11:30 🕦 11:30: no clean setup this morning. Next: I build the midday range and watch again from 1:00 PM.
+13:00 📊 Midday range (11:30-1:00) set
 High 25891 | Low 25657 | Width 234 pts
 CALL trigger: 5-min close above 25896
 PUT trigger: 5-min close below 25652
 Nifty is above its 20-EMA (25765) | VIX 14.97 (+3.1%)
 Watching until 2:30 PM. I'll warn you before any entry.
-13:01 ⏸ The midday range is 234 pts, too wide (too volatile). No trade in this window.
-14:31 🛑 2:30 PM: no trade today. That's fine: no trade is a good trade when the setup isn't there. Done for today.
-14:31 📋 Paper trade summary, Fri 11 Dec
+13:00 ⏸ The midday range is 234 pts, too wide (too volatile). No trade in this window.
+14:30 🛑 2:30 PM: no trade today. That's fine: no trade is a good trade when the setup isn't there. Done for today.
+14:30 📋 Paper trade summary, Fri 11 Dec
 No trade today (no clean setup).
 Skipped signals: CALL (trend/VIX) 🎯 would have won +₹500 | CALL (range too wide) 🎯 would have won +₹500
-Scorecard: 6 trade(s) in 9 day(s) | 5 win, 1 loss | win rate 83% (above the ~55% needed) | net +₹1,700
-SL comparison (6 trade(s)): SL ₹500: +₹1,700 (5/6 wins) | SL ₹750: +₹2,700 (6/6 wins) | SL ₹1,000: +₹2,700 (6/6 wins)
-Risk check: MEDIUM 5/6 wins
+Scorecard: 6 trade(s) in 9 day(s) | 4 win, 2 loss | win rate 67% (above the ~55% needed) | net +₹700
+SL comparison (6 trade(s)): SL ₹500: +₹700 (4/6 wins) | SL ₹750: +₹476 (4/6 wins) | SL ₹1,000: +₹226 (4/6 wins)
+Risk check: MEDIUM 4/6 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 2 → 1 would have won, 1 not → saved ₹100 ✅
+• 2nd trade not LOW risk: blocked 3 → 1 would have won, 2 not → saved ₹650 ✅
 • range too wide: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
 
 ===== Mon 14 Dec 2026 (expiry 15 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 26045 | Low 25886 | Width 159 pts
 CALL trigger: 5-min close above 26050
 PUT trigger: 5-min close below 25881
 Nifty is above its 20-EMA (25917) | VIX 14.91 (+0.4%)
 Watching until 11:30 AM. I'll warn you before any entry.
-10:43 ⚠️ GET READY: BUY NIFTY 25950 PE (15 Dec)
-Only if a 5-min candle closes below 25,881 (Nifty now 25,893).
-Premium now ≈ ₹107.79. Keep the Groww order ready. Don't buy yet.
-10:56 ✅ BUY NIFTY 25950 PE (15 Dec), 1 lot (65 qty)
-Buy at: ₹118.13
-SL: ₹110.45 (−₹500)
-Target: ₹125.85 (+₹500)
+10:03 ⚠️ GET READY: BUY NIFTY 25950 PE (15 Dec)
+Only if a 5-min candle closes below 25,881 (Nifty now 25,885).
+Premium now ≈ ₹113.26. Keep the Groww order ready. Don't buy yet.
+10:55 ✅ BUY NIFTY 25900 PE (15 Dec), 1 lot (65 qty)
+Buy at: ₹88.32
+SL: ₹80.65 (−₹500)
+Target: ₹96.05 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · wide range (159 pts, volatile)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the opening range (25,886)
-10:58 🛑 SELL NIFTY 25950 PE now: SL hit (≈ ₹106.42, −₹500). Done for today, no re-entry.
-11:01 📋 Paper trade summary, Mon 14 Dec
-Trade: BUY NIFTY 25950 PE (15 Dec)
-Entry ₹118.13 at 10:56 → exit ₹106.42 at 10:58, 🛑 SL
+11:00 🛑 SELL NIFTY 25900 PE now: SL hit (≈ ₹77.80, −₹500). Done for today, no re-entry.
+11:00 📋 Paper trade summary, Mon 14 Dec
+Trade: BUY NIFTY 25900 PE (15 Dec)
+Entry ₹88.32 at 10:55 → exit ₹77.80 at 11:00, 🛑 SL
 Result: −₹500, about −₹550 after charges
 Risk at entry: MEDIUM
-What if SL was wider: ₹750: 🛑 −₹750 | ₹1,000: ❌ −₹677
-Scorecard: 7 trade(s) in 10 day(s) | 5 win, 2 loss | win rate 71% (above the ~55% needed) | net +₹1,150
-SL comparison (7 trade(s)): SL ₹500: +₹1,150 (5/7 wins) | SL ₹750: +₹1,900 (6/7 wins) | SL ₹1,000: +₹1,973 (6/7 wins)
-Risk check: MEDIUM 5/7 wins
+What if SL was wider: ₹750: ❌ −₹684 | ₹1,000: ❌ −₹684
+Scorecard: 7 trade(s) in 10 day(s) | 4 win, 3 loss | win rate 57% (above the ~55% needed) | net +₹150
+SL comparison (7 trade(s)): SL ₹500: +₹150 (4/7 wins) | SL ₹750: −₹258 (4/7 wins) | SL ₹1,000: −₹508 (4/7 wins)
+Risk check: MEDIUM 4/7 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 2 → 1 would have won, 1 not → saved ₹100 ✅
+• 2nd trade not LOW risk: blocked 3 → 1 would have won, 2 not → saved ₹650 ✅
 • range too wide: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
 
 ===== Tue 15 Dec 2026 (expiry 15 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 26049 | Low 25892 | Width 157 pts
 CALL trigger: 5-min close above 26054
 PUT trigger: 5-min close below 25887
 Nifty is above its 20-EMA (25899) | VIX 14.72 (-1.7%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:51 ✅ BUY NIFTY 25950 PE (15 Dec), 1 lot (65 qty)
-Buy at: ₹81.97
-SL: ₹74.30 (−₹500)
-Target: ₹89.70 (+₹500)
+09:50 ✅ BUY NIFTY 25950 PE (15 Dec), 1 lot (65 qty)
+Buy at: ₹82.15
+SL: ₹74.50 (−₹500)
+Target: ₹89.85 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · expiry day (fast premium decay)
   · wide range (157 pts, volatile)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the opening range (25,892)
-09:53 🎯 SELL NIFTY 25950 PE now: target hit (≈ ₹120.61, +₹500). Morning trade done ✅
+09:53 🎯 SELL NIFTY 25950 PE now: target hit (≈ ₹94.33, +₹500). Morning trade done ✅
 09:53 🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. Stopping now with the win is also fine.
-13:01 📊 Midday range (11:30-1:00) set
+13:00 📊 Midday range (11:30-1:00) set
 High 25971 | Low 25874 | Width 97 pts
 CALL trigger: 5-min close above 25976
 PUT trigger: 5-min close below 25869
 Nifty is above its 20-EMA (25916) | VIX 14.48 (-3.3%)
 Watching until 2:30 PM. I'll warn you before any entry.
-13:16 🚫 CALL breakout above the midday range at 25981, but it's HIGH risk (no market check today; VIX moving fast (-4.2%)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
-13:28 ⚠️ GET READY: BUY NIFTY 25950 CE (15 Dec)
-Only if a 5-min candle closes above 25,976 (Nifty now 25,968).
-Premium now ≈ ₹47.89. Keep the Groww order ready. Don't buy yet.
+13:13 ⚠️ GET READY: BUY NIFTY 25950 CE (15 Dec)
+Only if a 5-min candle closes above 25,976 (Nifty now 25,964).
+Premium now ≈ ₹46.38. Keep the Groww order ready. Don't buy yet.
 (2nd trade: I'll only send BUY if it's 🟢 LOW risk.)
-14:31 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
-14:31 📋 Paper trade summary, Tue 15 Dec
+13:15 🚫 CALL breakout above the midday range at 25981, but it's HIGH risk (no market check today; VIX moving fast (-4.2%)). A second trade must be 🟢 LOW risk. No entry. Keep the morning win.
+14:30 🕝 2:30 PM: no LOW-risk second setup. Done for today with the morning win ✅
+14:30 📋 Paper trade summary, Tue 15 Dec
 Trade: BUY NIFTY 25950 PE (15 Dec)
-Entry ₹81.97 at 09:51 → exit ₹120.61 at 09:53, 🎯 target
+Entry ₹82.15 at 09:50 → exit ₹94.33 at 09:53, 🎯 target
 Result: +₹500, about +₹450 after charges
 Risk at entry: MEDIUM
 What if SL was wider: ₹750: 🎯 +₹500 | ₹1,000: 🎯 +₹500
 Skipped signals: CALL (2nd trade not LOW risk) 🎯 would have won +₹500
-Scorecard: 8 trade(s) in 11 day(s) | 6 win, 2 loss | win rate 75% (above the ~55% needed) | net +₹1,600
-SL comparison (8 trade(s)): SL ₹500: +₹1,600 (6/8 wins) | SL ₹750: +₹2,350 (7/8 wins) | SL ₹1,000: +₹2,423 (7/8 wins)
-Risk check: MEDIUM 6/8 wins
+Scorecard: 8 trade(s) in 11 day(s) | 5 win, 3 loss | win rate 62% (above the ~55% needed) | net +₹600
+SL comparison (8 trade(s)): SL ₹500: +₹600 (5/8 wins) | SL ₹750: +₹192 (5/8 wins) | SL ₹1,000: −₹58 (5/8 wins)
+Risk check: MEDIUM 5/8 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 3 → 2 would have won, 1 not → cost ₹350 ❌
+• 2nd trade not LOW risk: blocked 4 → 2 would have won, 2 not → saved ₹200 ✅
 • range too wide: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
 
 ===== Wed 16 Dec 2026 (expiry 22 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25880 | Low 25737 | Width 144 pts
 CALL trigger: 5-min close above 25885
 PUT trigger: 5-min close below 25732
 Nifty is below its 20-EMA (25868) | VIX 14.67 (+2.9%)
 Watching until 11:30 AM. I'll warn you before any entry.
-09:46 ⚠️ GET READY: BUY NIFTY 25800 PE (22 Dec)
+09:45 ⚠️ GET READY: BUY NIFTY 25800 PE (22 Dec)
 Only if a 5-min candle closes below 25,732 (Nifty now 25,739).
-Premium now ≈ ₹190.21. Keep the Groww order ready. Don't buy yet.
-09:51 ✅ BUY NIFTY 25800 PE (22 Dec), 1 lot (65 qty)
-Buy at: ₹197.52
-SL: ₹189.85 (−₹500)
-Target: ₹205.25 (+₹500)
+Premium now ≈ ₹189.85. Keep the Groww order ready. Don't buy yet.
+09:50 ✅ BUY NIFTY 25800 PE (22 Dec), 1 lot (65 qty)
+Buy at: ₹198.00
+SL: ₹190.35 (−₹500)
+Target: ₹205.70 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · wide range (144 pts, volatile)
   · tight SL (3.9% of premium, noise can hit it)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke below the opening range (25,737)
-09:52 🛑 SELL NIFTY 25800 PE now: SL hit (≈ ₹188.18, −₹500). Done for today, no re-entry.
+09:51 🛑 SELL NIFTY 25800 PE now: SL hit (≈ ₹189.36, −₹500). Done for today, no re-entry.
 09:58 📋 Paper trade summary, Wed 16 Dec
 Trade: BUY NIFTY 25800 PE (22 Dec)
-Entry ₹197.52 at 09:51 → exit ₹188.18 at 09:52, 🛑 SL
+Entry ₹198.00 at 09:50 → exit ₹189.36 at 09:51, 🛑 SL
 Result: −₹500, about −₹550 after charges
 Risk at entry: MEDIUM
 What if SL was wider: ₹750: 🛑 −₹750 | ₹1,000: 🛑 −₹1,000
-Scorecard: 9 trade(s) in 12 day(s) | 6 win, 3 loss | win rate 67% (above the ~55% needed) | net +₹1,050
-SL comparison (9 trade(s)): SL ₹500: +₹1,050 (6/9 wins) | SL ₹750: +₹1,550 (7/9 wins) | SL ₹1,000: +₹1,373 (7/9 wins)
-Risk check: MEDIUM 6/9 wins
+Scorecard: 9 trade(s) in 12 day(s) | 5 win, 4 loss | win rate 56% (above the ~55% needed) | net +₹50
+SL comparison (9 trade(s)): SL ₹500: +₹50 (5/9 wins) | SL ₹750: −₹608 (5/9 wins) | SL ₹1,000: −₹1,108 (5/9 wins)
+Risk check: MEDIUM 5/9 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 3 → 2 would have won, 1 not → cost ₹350 ❌
+• 2nd trade not LOW risk: blocked 4 → 2 would have won, 2 not → saved ₹200 ✅
 • range too wide: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
 
 ===== Thu 17 Dec 2026 (expiry 22 Dec)
-09:46 📊 Opening range (9:15-9:45) set
+09:45 📊 Opening range (9:15-9:45) set
 High 25596 | Low 25470 | Width 126 pts
 CALL trigger: 5-min close above 25601
 PUT trigger: 5-min close below 25465
 Nifty is below its 20-EMA (25607) | VIX 14.71 (+0.9%)
 Watching until 11:30 AM. I'll warn you before any entry.
 09:53 ⚠️ GET READY: BUY NIFTY 25500 PE (22 Dec)
-Only if a 5-min candle closes below 25,465 (Nifty now 25,474).
-Premium now ≈ ₹156.48. Keep the Groww order ready. Don't buy yet.
-10:37 ⚠️ GET READY: BUY NIFTY 25550 CE (22 Dec)
-Only if a 5-min candle closes above 25,601 (Nifty now 25,588).
-Premium now ≈ ₹163.35. Keep the Groww order ready. Don't buy yet.
-10:51 ✅ BUY NIFTY 25550 CE (22 Dec), 1 lot (65 qty)
-Buy at: ₹177.59
-SL: ₹169.90 (−₹500)
-Target: ₹185.30 (+₹500)
+Only if a 5-min candle closes below 25,465 (Nifty now 25,477).
+Premium now ≈ ₹154.89. Keep the Groww order ready. Don't buy yet.
+10:43 ⚠️ GET READY: BUY NIFTY 25550 CE (22 Dec)
+Only if a 5-min candle closes above 25,601 (Nifty now 25,592).
+Premium now ≈ ₹165.66. Keep the Groww order ready. Don't buy yet.
+10:50 ✅ BUY NIFTY 25550 CE (22 Dec), 1 lot (65 qty)
+Buy at: ₹177.66
+SL: ₹170.00 (−₹500)
+Target: ₹185.40 (+₹500)
 Risk: 🟡 MEDIUM (take it only if you're comfortable)
   · no market check today
   · tight SL (4.3% of premium, noise can hit it)
 Exit by 2:45 PM. Use Groww Safe Exit +₹500 / −₹500.
 Why: broke above the opening range (25,596)
-10:53 🛑 SELL NIFTY 25550 CE now: SL hit (≈ ₹166.08, −₹500). Done for today, no re-entry.
-10:56 📋 Paper trade summary, Thu 17 Dec
+10:55 🛑 SELL NIFTY 25550 CE now: SL hit (≈ ₹166.82, −₹500). Done for today, no re-entry.
+10:55 📋 Paper trade summary, Thu 17 Dec
 Trade: BUY NIFTY 25550 CE (22 Dec)
-Entry ₹177.59 at 10:51 → exit ₹166.08 at 10:53, 🛑 SL
+Entry ₹177.66 at 10:50 → exit ₹166.82 at 10:55, 🛑 SL
 Result: −₹500, about −₹550 after charges
 Risk at entry: MEDIUM
-What if SL was wider: ₹750: 🛑 −₹750 | ₹1,000: ❌ −₹512
-Scorecard: 10 trade(s) in 13 day(s) | 6 win, 4 loss | win rate 60% (above the ~55% needed) | net +₹500
-SL comparison (10 trade(s)): SL ₹500: +₹500 (6/10 wins) | SL ₹750: +₹750 (7/10 wins) | SL ₹1,000: +₹811 (7/10 wins)
-Risk check: MEDIUM 6/10 wins
+What if SL was wider: ₹750: ❌ −₹705 | ₹1,000: ❌ −₹705
+Scorecard: 10 trade(s) in 13 day(s) | 5 win, 5 loss | win rate 50% (below the ~55% needed) | net −₹500
+SL comparison (10 trade(s)): SL ₹500: −₹500 (5/10 wins) | SL ₹750: −₹1,363 (5/10 wins) | SL ₹1,000: −₹1,863 (5/10 wins)
+Risk check: MEDIUM 5/10 wins
 Filters so far:
-• 2nd trade not LOW risk: blocked 3 → 2 would have won, 1 not → cost ₹350 ❌
+• 2nd trade not LOW risk: blocked 4 → 2 would have won, 2 not → saved ₹200 ✅
 • range too wide: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • too late to chase: blocked 1 → 1 would have won, 0 not → cost ₹450 ❌
 • trend/VIX: blocked 2 → 2 would have won, 0 not → cost ₹900 ❌
