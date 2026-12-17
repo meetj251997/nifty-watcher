@@ -204,30 +204,38 @@ def summarize(rows: list[dict], shadows: list[dict], days: list[date], title: st
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--month", default="", help="YYYY-MM (default: last full month)")
+    ap.add_argument("--start", default="", help="YYYY-MM-DD: test a date range instead of a month")
+    ap.add_argument("--end", default="", help="YYYY-MM-DD (default: yesterday)")
     args = ap.parse_args()
     today = datetime.now(nw.IST).date()
-    if args.month:
-        y, m = map(int, args.month.split("-"))
+    if args.start:
+        start = date.fromisoformat(args.start)
+        end = date.fromisoformat(args.end) if args.end else today - timedelta(days=1)
     else:
-        first = today.replace(day=1) - timedelta(days=1)
-        y, m = first.year, first.month
-    month = f"{y}-{m:02d}"
+        if args.month:
+            y, m = map(int, args.month.split("-"))
+        else:
+            first = today.replace(day=1) - timedelta(days=1)
+            y, m = first.year, first.month
+        start = date(y, m, 1)
+        end = (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1))
+    month = f"{y}-{m:02d}" if not args.start else f"{start}_to_{end}"
 
     import yfinance as yf
     data = load_data(yf)
     n5 = data["nifty5"]
     all_days = sorted({i.date() for i in n5.index if i.weekday() < 5})
     all_days = [d for d in all_days if len(nw.rows_on(n5, d)) >= 60]   # skip special/short sessions
-    days = [d for d in all_days if d.year == y and d.month == m]
+    days = [d for d in all_days if start <= d <= end]
     if not days:
         raise SystemExit(f"No 5-minute data for {month} (Yahoo keeps about 60 days).")
     exp = expiries(all_days)
 
     OUT.mkdir(exist_ok=True)
     (OUT / "data").mkdir(exist_ok=True)
-    n5[[i.date().year == y and i.date().month == m for i in n5.index]].to_csv(OUT / "data" / f"NSEI_5m_{month}.csv")
+    n5[[start <= i.date() <= end for i in n5.index]].to_csv(OUT / "data" / f"NSEI_5m_{month}.csv")
 
-    report = [f"# Backtest {month}: the bot's exact rules on {len(days)} trading days",
+    report = [f"# Backtest {days[0]:%d %b} to {days[-1]:%d %b %Y}: the bot's exact rules on {len(days)} trading days",
               "", f"Run {datetime.now(nw.IST):%d %b %Y %H:%M} IST. 1 lot (65), SL −₹500, target +₹500, "
               "exit by 2:45, second trade only after a morning target and only if LOW risk.", ""]
     for mode, title in (("check", "A. Full bot (with the morning market check)"),

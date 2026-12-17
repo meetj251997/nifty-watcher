@@ -7,6 +7,14 @@ on:
         description: "Month to test, YYYY-MM (blank = last full month)"
         type: string
         default: ""
+      start:
+        description: "Or a date range: start YYYY-MM-DD (overrides month)"
+        type: string
+        default: ""
+      end:
+        description: "End YYYY-MM-DD (blank = yesterday)"
+        type: string
+        default: ""
 
 permissions:
   contents: write             # saves the report in backtest/
@@ -28,14 +36,14 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - name: Run backtest
-        run: python backtest.py --month "${{ github.event.inputs.month }}"
+        run: python backtest.py --month "${{ github.event.inputs.month }}" --start "${{ github.event.inputs.start }}" --end "${{ github.event.inputs.end }}"
       - name: Save report
         run: |
           git config user.name "nifty-watcher-bot"
           git config user.email "nifty-watcher-bot@users.noreply.github.com"
           git add backtest
           if ! git diff --cached --quiet; then
-            git commit -m "Backtest report ${{ github.event.inputs.month }}"
+            git commit -m "Backtest report ${{ github.event.inputs.month }}${{ github.event.inputs.start }}"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
