@@ -1,0 +1,8 @@
+date,window,side,reason,option,entry_time,entry_prem,outcome,pnl,estimated
+2026-12-02,PM,CALL,2nd trade not LOW risk,08-Dec-2026 25600 CE,13:21,180.95,STOP,-500,no
+2026-12-03,AM,PUT,trend/VIX,08-Dec-2026 25700 PE,09:51,167.47,TARGET,500,no
+2026-12-04,AM,PUT,too late to chase,08-Dec-2026 25550 PE,10:06,154.45,TARGET,500,no
+2026-12-09,PM,PUT,2nd trade not LOW risk,15-Dec-2026 25950 PE,13:16,182.25,TARGET,500,no
+2026-12-11,AM,CALL,trend/VIX,15-Dec-2026 25700 CE,09:56,148.55,TARGET,500,no
+2026-12-11,PM,CALL,range too wide,15-Dec-2026 25850 CE,14:01,153.27,TARGET,500,no
+2026-12-15,PM,CALL,2nd trade not LOW risk,15-Dec-2026 25950 CE,13:16,55.82,TARGET,500,no

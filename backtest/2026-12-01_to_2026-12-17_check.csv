@@ -1,0 +1,14 @@
+date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gross,pnl_net,estimated,vol_ratio,risk,note,pnl_sl750,pnl_sl1000
+2026-12-01,NO_TRADE,,,,,,,,,,,,,no clean setup,,
+2026-12-02,TARGET,PUT,08-Dec-2026 25700 PE,BOTH,09:56,191.21,10:03,203.21,500,450,no,,MEDIUM,,500,500
+2026-12-03,NO_TRADE,,,,,,,,,,,,,no clean setup,,
+2026-12-04,TARGET,CALL,08-Dec-2026 25650 CE,BOTH,10:21,167.92,10:22,176.86,500,450,no,,MEDIUM,,500,500
+2026-12-07,NO_TRADE,,,,,,,,,,,,,no clean setup,,
+2026-12-08,SKIP,,,,,,,,,,,,,expiry day without a clear direction,,
+2026-12-09,TARGET,PUT,15-Dec-2026 25950 PE,BOTH,10:46,179.85,10:48,190.60,500,450,no,,MEDIUM,,500,500
+2026-12-10,TARGET,PUT,15-Dec-2026 25850 PE,BOTH,13:16,156.38,13:18,170.28,500,450,no,,MEDIUM,,500,500
+2026-12-11,NO_TRADE,,,,,,,,,,,,,no clean setup,,
+2026-12-14,NO_TRADE,,,,,,,,,,,,,no clean setup,,
+2026-12-15,SKIP,,,,,,,,,,,,,expiry day without a clear direction,,
+2026-12-16,STOP,PUT,22-Dec-2026 25800 PE,PUT,09:51,197.52,09:52,188.18,-500,-550,no,,MEDIUM,,-750.0,-1000.0
+2026-12-17,STOP,CALL,22-Dec-2026 25550 CE,BOTH,10:51,177.59,10:53,166.08,-500,-550,no,,MEDIUM,,-750.0,-512
