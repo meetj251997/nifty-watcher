@@ -57,6 +57,7 @@ MID_START, MID_END = dtime(11, 30), dtime(13, 0)     # midday range
 PM_START, PM_END = dtime(13, 0), dtime(14, 30)       # afternoon entry window
 EXIT_WARN, HARD_EXIT = dtime(14, 40), dtime(14, 45)  # exit reminder / hard exit
 HOLIDAY_CHECK = dtime(9, 40)
+F15_DECIDE = dtime(9, 30)                              # FIRST15 decides after the 9:25 candle closes
 CANDLE = timedelta(minutes=5)
 
 log = logging.getLogger("nifty_watcher")
@@ -84,7 +85,13 @@ DEFAULTS = {
     "POLL_SECONDS": "60",
     "CHARGES_RUPEES": "50",
     "SL_COMPARE": "750,1000",       # what-if SLs tracked silently for the paper scorecard
-    "SECOND_TRADE": "1",            # after a morning TARGET, allow one LOW-risk afternoon trade
+    "SECOND_TRADE": "1",            # after a morning TARGET, allow one LOW-risk afternoon trade (ORB mode)
+    # Strategy. FIRST15 (default) = follow a strong first 15 minutes; it held up in a 2017-2026 backtest.
+    # ORB = the old opening-range breakout with +₹500/−₹500 (lost money every year in that backtest).
+    "STRATEGY": "FIRST15",
+    "F15_PCT": "0.3",               # first 15 minutes must move at least this % (0.3% ≈ 77 pts at 25,600)
+    "F15_SL_RUPEES": "750",         # stop-loss for FIRST15 trades (₹ on 1 lot); no fixed target
+    "F15_LAST_ENTRY": "09:40",      # don't enter later than this (the edge is measured at 9:30)
 }
 
 
@@ -111,6 +118,10 @@ class Config:
     charges: float
     sl_compare: tuple = ()
     second_trade: bool = True
+    strategy: str = "FIRST15"
+    f15_pct: float = 0.3
+    f15_sl: float = 750.0
+    f15_last_entry: str = "09:40"
 
     @property
     def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
@@ -155,6 +166,10 @@ def load_config(path: Path) -> Config:
         charges=float(values["CHARGES_RUPEES"]),
         sl_compare=tuple(float(x) for x in values["SL_COMPARE"].split(",") if x.strip()),
         second_trade=values["SECOND_TRADE"] not in ("0", "false", "False", "no"),
+        strategy=values["STRATEGY"].upper(),
+        f15_pct=float(values["F15_PCT"]),
+        f15_sl=float(values["F15_SL_RUPEES"]),
+        f15_last_entry=values["F15_LAST_ENTRY"],
     )
 
 
@@ -285,6 +300,16 @@ class NSEOptions:
             r = self.s.get(self.BASE + path, params=params, timeout=10)
         r.raise_for_status()
         return r.json()
+
+    def index_open(self) -> Optional[float]:
+        """Today's official NIFTY 50 open from NSE (None if unavailable)."""
+        try:
+            for row in self._get("/api/allIndices", {}).get("data", []):
+                if row.get("index") == "NIFTY 50" and row.get("open"):
+                    return float(row["open"])
+        except Exception:  # noqa: BLE001
+            return None
+        return None
 
     @staticmethod
     def _parse(data: dict) -> Optional[dict]:
@@ -865,6 +890,11 @@ class Engine:
         last_ema = float(ema.loc[last_idx])
         vix_chg = pct(vix_last, vix_prev)
 
+        if self.cfg.strategy == "FIRST15":
+            self._step_first15(st, now, today, ema, ltp, last_idx, last_close)
+            self.save()
+            return
+
         self._build_ranges(st, t, today, last_close, last_ema, vix_last, vix_chg)
         self._manage_shadows(st, now, ltp, last_idx, last_close)
 
@@ -977,6 +1007,81 @@ class Engine:
                 self._try_enter(st, now, side, window, label, hi, lo, last_close, ltp, last_ema,
                                 call_ok if side == "CALL" else put_ok, vix_last, vix_chg, last_idx, bias)
         self.save()
+
+    # ---------- FIRST15: follow a strong first 15 minutes (9:15-9:30), SL only, exit 2:45
+    def _step_first15(self, st, now, today, ema, ltp, last_idx, last_close) -> None:
+        if st.done:
+            self._try_close(st, now)
+            return
+        if st.trade:
+            self._manage(st, now, ltp, last_idx, last_close)
+            return
+        if st.entered or now.time() < F15_DECIDE:
+            return
+        first = rows_between(today, OR_START, F15_DECIDE)
+        last_entry = dtime(*map(int, self.cfg.f15_last_entry.split(":")))
+        if len(first) < 3:
+            if now.time() >= last_entry:
+                self.once("F15_NODATA", "⚠️ No clean data for the first 15 minutes. No trade today.")
+                self._finish_day(st, now, "NO_TRADE", "first 15 min data missing")
+            return
+        y_open = float(first["Open"].iloc[0])
+        nse_open = self.nse.index_open() if self.nse and hasattr(self.nse, "index_open") else None
+        day_open = nse_open if nse_open and abs(nse_open / y_open - 1) < 0.01 else y_open
+        c15 = float(first["Close"].iloc[-1])
+        move = c15 - day_open
+        need = day_open * self.cfg.f15_pct / 100
+        if abs(move) < need:
+            self.once("F15_SMALL", f"⏸ 9:30: Nifty moved {move:+.0f} pts in the first 15 minutes "
+                                   f"(needs {need:.0f}+ either way, {self.cfg.f15_pct:g}%). No trade today. "
+                                   f"Done for today.")
+            self._finish_day(st, now, "NO_TRADE", f"first 15 min {move:+.0f} pts")
+            return
+        side = "CALL" if move > 0 else "PUT"
+        e = float(ema.loc[first.index[-1]])
+        if (side == "CALL" and c15 <= e) or (side == "PUT" and c15 >= e):
+            where = "below" if side == "CALL" else "above"
+            self.once("F15_TREND", f"🚫 9:30: first 15 minutes {move:+.0f} pts, but Nifty is still {where} its "
+                                   f"20-EMA ({e:,.0f}). Trend doesn't agree. No trade today.")
+            self._finish_day(st, now, "NO_TRADE", f"first 15 min {move:+.0f} pts, trend disagrees")
+            return
+        if now.time() > last_entry:
+            self.once("F15_LATE", f"⏰ The {side} signal came too late (after {self.cfg.f15_last_entry}). "
+                                  f"No entry today.")
+            self._finish_day(st, now, "NO_TRADE", "signal too late")
+            return
+        exp, exp_day = self._expiry(now)
+        opt = "CE" if side == "CALL" else "PE"
+        strike = self._strike(ltp, side, exp_day)
+        prem = self._premium(strike, opt)
+        sl_rs = self.cfg.f15_sl
+        sl = tick_up(prem - sl_rs / self.cfg.lot) if prem else None
+        st.entered = True
+        st.trade = {
+            "side": side, "opt": opt, "strike": strike, "expiry": exp, "level": c15,
+            "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": None, "no_target": True,
+            "sl_rs": sl_rs, "mode": "F15", "window": "F15",
+            "candle": last_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
+            "brief": "-", "vol_ratio": None, "risk": "", "variants": {}, "note": f"first 15 min {move:+.0f} pts",
+        }
+        name = f"NIFTY {strike} {opt}"
+        if prem:
+            prices = (f"Buy at: ₹{prem:.2f}\n"
+                      f"Stop-loss: ₹{sl:.2f} (−₹{sl_rs:.0f})\n")
+            groww = f"In Groww: right after buying, place a stop-loss SELL at ₹{sl:.2f}. No target order."
+        else:
+            prices = (f"Buy at: market price in Groww\n"
+                      f"Stop-loss: buy price − ₹{sl_rs / self.cfg.lot:.2f} (−₹{sl_rs:.0f})\n")
+            groww = "In Groww: right after buying, place a stop-loss SELL. No target order."
+        word = "up" if side == "CALL" else "down"
+        self.n.send(
+            f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
+            f"{prices}"
+            f"Target: none. Hold until 2:45 PM unless the stop-loss hits.\n"
+            f"{groww}\n"
+            f"Why: Nifty moved {abs(move):.0f} pts {word} in the first 15 minutes and the trend agrees.\n"
+            f"Expect most of these trades to hit the stop-loss; the big trend days pay for them."
+        )
 
     # ---------- ranges
     def _build_ranges(self, st, t, today, last_close, last_ema, vix_last, vix_chg) -> None:
@@ -1126,7 +1231,9 @@ class Engine:
             self.once("EXIT_WARN", f"⏰ 2:40 PM: get ready to SELL {name} at 2:45.")
 
         # target (the same ₹500 target for the real trade and every SL variant)
-        if live:
+        if tr.get("no_target"):
+            hit_target = False
+        elif live:
             hit_target = prem is not None and prem >= tr["tgt_prem"]
         else:
             hit_target = move >= self.cfg.tgt_pts / delta
@@ -1144,12 +1251,14 @@ class Engine:
 
         # the real ₹500 SL
         if main_open:
-            hit_sl = (prem is not None and prem <= tr["sl_prem"]) if live else move <= -self.cfg.sl_pts / delta
+            risk_rs = tr.get("sl_rs", self.cfg.risk)
+            hit_sl = (prem is not None and prem <= tr["sl_prem"]) if live else \
+                move <= -(risk_rs / self.cfg.lot) / delta
             if hit_sl:
-                text = (f"🛑 SELL {name} now: SL hit (≈ ₹{prem:.2f}, −₹{self.cfg.risk:.0f}). "
+                text = (f"🛑 SELL {name} now: SL hit (≈ ₹{prem:.2f}, −₹{risk_rs:.0f}). "
                         f"Done for today, no re-entry.") if live else (
                         f"🛑 SELL {name} now: SL likely hit (Nifty {abs(move):.0f} pts against you, "
-                        f"≈ −₹{self.cfg.risk:.0f}). Check Groww. Done for today, no re-entry.")
+                        f"≈ −₹{risk_rs:.0f}). Check Groww. Done for today, no re-entry.")
                 self._exit_main(st, now, ltp, prem, "STOP", text)
 
         # silent what-if SLs
@@ -1160,9 +1269,9 @@ class Engine:
             if hit:
                 v.update(open=False, outcome="STOP", pnl=-v["risk"])
 
-        # setup failed: a 5-min close back inside the range
+        # setup failed: a 5-min close back inside the range (ORB only; FIRST15 holds to 2:45 or SL)
         key = last_idx.isoformat()
-        if key != st.last_eval and key > tr["candle"]:
+        if tr.get("mode") != "F15" and key != st.last_eval and key > tr["candle"]:
             st.last_eval = key
             broken = last_close < tr["level"] if tr["side"] == "CALL" else last_close > tr["level"]
             if broken:
@@ -1184,11 +1293,12 @@ class Engine:
             gross = (prem - tr["entry_prem"]) * self.cfg.lot
         else:
             gross = self._move(tr, ltp) * self.cfg.delta_est * self.cfg.lot
-        return max(-risk, min(self.cfg.target, gross))
+        cap = float("inf") if tr.get("no_target") else self.cfg.target
+        return max(-risk, min(cap, gross))
 
     def _exit_main(self, st, now, ltp, prem, outcome: str, text: str) -> None:
         tr = st.trade
-        gross = self._pnl(tr, ltp, prem, outcome, self.cfg.risk)
+        gross = self._pnl(tr, ltp, prem, outcome, tr.get("sl_rs", self.cfg.risk))
         tr.update({
             "exit_time": now.strftime("%H:%M"), "exit_prem": prem, "outcome": outcome,
             "pnl_gross": round(gross), "pnl_net": round(gross - self.cfg.charges),
@@ -1281,8 +1391,13 @@ class Engine:
         net = sum(float(r["pnl_net"]) for r in trades)
         rate = 100 * wins / len(trades)
         verdict = "above" if rate >= 55 else "below"
-        text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
-                f"win rate {rate:.0f}% ({verdict} the ~55% needed) | net {rupees(net)}")
+        if self.cfg.strategy == "FIRST15":
+            text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
+                    f"avg {rupees(net / len(trades))} per trade (backtest 2017-26: about +₹313, 1 in 5 wins) | "
+                    f"net {rupees(net)}")
+        else:
+            text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
+                    f"win rate {rate:.0f}% ({verdict} the ~55% needed) | net {rupees(net)}")
         if self.cfg.sl_compare:
             first = f"pnl_sl{int(self.cfg.sl_compare[0])}"
             comp = [r for r in trades if r.get(first) not in ("", None)]
@@ -1627,7 +1742,9 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
                 started_today = now.date()
                 if now.time() <= dtime(9, 40):
                     notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
-                                  f"Opening range at 9:45, then I'll alert you if a setup forms.")
+                                  + ("I check the first 15 minutes at 9:30 and alert you if there's a trade."
+                                     if cfg.strategy == "FIRST15" else
+                                     "Opening range at 9:45, then I'll alert you if a setup forms."))
                 else:
                     notifier.send(f"🔄 Nifty Watcher restarted at {now:%H:%M}. I'll repeat today's check and "
                                   f"levels; nothing to act on unless you get ✅ BUY.")
