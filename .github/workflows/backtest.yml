@@ -1,0 +1,41 @@
+name: Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Month to test, YYYY-MM (blank = last full month)"
+        type: string
+        default: ""
+
+permissions:
+  contents: write             # saves the report in backtest/
+
+concurrency:
+  group: backtest             # separate from the live watcher, never blocks it
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run backtest
+        run: python backtest.py --month "${{ github.event.inputs.month }}"
+      - name: Save report
+        run: |
+          git config user.name "nifty-watcher-bot"
+          git config user.email "nifty-watcher-bot@users.noreply.github.com"
+          git add backtest
+          if ! git diff --cached --quiet; then
+            git commit -m "Backtest report ${{ github.event.inputs.month }}"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
