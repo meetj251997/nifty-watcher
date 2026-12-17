@@ -83,7 +83,8 @@ DEFAULTS = {
     "USE_NSE_PREMIUM": "1",
     "POLL_SECONDS": "60",
     "CHARGES_RUPEES": "50",
-    "SL_COMPARE": "750,1000",       # what-if SLs tracked silently for the paper scorecard         # brokerage + taxes per round trip, used in paper results
+    "SL_COMPARE": "750,1000",       # what-if SLs tracked silently for the paper scorecard
+    "SECOND_TRADE": "1",            # after a morning TARGET, allow one LOW-risk afternoon trade
 }
 
 
@@ -109,6 +110,7 @@ class Config:
     poll: int
     charges: float
     sl_compare: tuple = ()
+    second_trade: bool = True
 
     @property
     def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
@@ -152,6 +154,7 @@ def load_config(path: Path) -> Config:
         poll=int(values["POLL_SECONDS"]),
         charges=float(values["CHARGES_RUPEES"]),
         sl_compare=tuple(float(x) for x in values["SL_COMPARE"].split(",") if x.strip()),
+        second_trade=values["SECOND_TRADE"] not in ("0", "false", "False", "no"),
     )
 
 
@@ -676,6 +679,8 @@ class DayState:
     day_outcome: str = ""
     day_note: str = ""
     closed: bool = False       # everything resolved, summary sent
+    trades: list = field(default_factory=list)  # finished trades earlier today (a morning win)
+    bonus: bool = False        # morning target hit: watching for one LOW-risk afternoon trade
 
 
 class Engine:
@@ -890,9 +895,15 @@ class Engine:
             st.skip_day, st.day_note = True, bias["note"][:120]
 
         # end-of-window messages
-        if t >= AM_END and not st.skip_day:
+        if t >= AM_END and not st.skip_day and not st.trades:
             self.once("END_AM", "🕦 11:30: no clean setup this morning. "
                                 "Next: I build the midday range and watch again from 1:00 PM.")
+        if t >= PM_END and st.trades:   # second-trade watch is over, the morning win stands
+            self.once("END_BONUS", "🕝 2:30 PM: no LOW-risk second setup. Done for today with the "
+                                   "morning win ✅")
+            self._finish_day(st, now, st.trades[-1]["outcome"], "")
+            self.save()
+            return
         if t >= PM_END:
             if st.skip_day:
                 self._finish_day(st, now, "SKIP", st.day_note)
@@ -908,6 +919,8 @@ class Engine:
             window, hi, lo = "AM", st.or_high, st.or_low
         elif PM_START <= t < PM_END and st.mid_high is not None:
             window, hi, lo = "PM", st.mid_high, st.mid_low
+        if st.bonus and window == "AM":
+            window = None   # the second trade may only come from the afternoon window
         if window is None:
             self.save()
             return
@@ -939,7 +952,8 @@ class Engine:
                       f"⚠️ GET READY: BUY NIFTY {k} CE ({short_exp(exp)})\n"
                       f"Only if a 5-min candle closes above {up:,.0f} (Nifty now {ltp:,.0f}).\n"
                       + (f"Premium now ≈ ₹{p:.2f}. " if p else "")
-                      + "Keep the Groww order ready. Don't buy yet.")
+                      + "Keep the Groww order ready. Don't buy yet."
+                      + ("\n(2nd trade: I'll only send BUY if it's 🟢 LOW risk.)" if st.bonus else ""))
         if not silent and put_ok and dn < ltp <= dn + self.cfg.ready_dist:
             k = self._strike(dn, "PUT", exp_day)
             p = self._premium(k, "PE")
@@ -947,7 +961,8 @@ class Engine:
                       f"⚠️ GET READY: BUY NIFTY {k} PE ({short_exp(exp)})\n"
                       f"Only if a 5-min candle closes below {dn:,.0f} (Nifty now {ltp:,.0f}).\n"
                       + (f"Premium now ≈ ₹{p:.2f}. " if p else "")
-                      + "Keep the Groww order ready. Don't buy yet.")
+                      + "Keep the Groww order ready. Don't buy yet."
+                      + ("\n(2nd trade: I'll only send BUY if it's 🟢 LOW risk.)" if st.bonus else ""))
 
         # ENTER NOW (checked once per newly closed 5-min candle inside the window)
         key = last_idx.isoformat()
@@ -1033,6 +1048,13 @@ class Engine:
         prem = self._premium(strike, opt)
         vol_ratio = self._vol_ratio(now)
         risk_level, risk_reasons = self._risk(now, side, bias, vol_ratio, vix_chg, exp_day, hi - lo, past, prem)
+        if st.bonus and risk_level != "LOW":
+            self.once(f"BONUSBLOCK_{window}_{side}",
+                      f"🚫 {side} breakout {word} the {label} at {close:.0f}, but it's {risk_level} risk"
+                      + (f" ({'; '.join(risk_reasons[:2])})" if risk_reasons else "")
+                      + ". A second trade must be 🟢 LOW risk. No entry. Keep the morning win.")
+            self._shadow(st, now, side, window, "2nd trade not LOW risk", ltp, level, candle_idx)
+            return
         sl = tick_up(prem - self.cfg.sl_pts) if prem else None
         tgt = tick_up(prem + self.cfg.tgt_pts) if prem else None
         st.entered = True
@@ -1043,6 +1065,8 @@ class Engine:
             "brief": bias["allow"] if bias["source"] != "none" else "-",
             "vol_ratio": vol_ratio,
             "risk": risk_level,
+            "window": window,
+            "note": "2nd trade (after morning win)" if st.bonus else "",
             "variants": {str(int(x)): {"risk": x, "open": True,
                                        "sl": tick_up(prem - x / self.cfg.lot) if prem else None}
                          for x in self.cfg.sl_compare},
@@ -1066,8 +1090,10 @@ class Engine:
         risk_line = f"Risk: {risk_icon} ({risk_tip})"
         if risk_reasons:
             risk_line += "\n  · " + "\n  · ".join(risk_reasons[:3])
+        second = "2nd trade of the day (morning target already hit)\n" if st.bonus else ""
         self.n.send(
             f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
+            f"{second}"
             f"{prices}\n"
             f"{risk_line}\n"
             f"Exit by 2:45 PM. Use Groww Safe Exit +₹{target:.0f} / −₹{risk:.0f}.\n"
@@ -1106,10 +1132,11 @@ class Engine:
             hit_target = move >= self.cfg.tgt_pts / delta
         if hit_target:
             if main_open:
+                done = "Morning trade done ✅" if self._can_second(st, tr, now) else "Done for today ✅"
                 text = (f"🎯 SELL {name} now: target hit (≈ ₹{prem:.2f}, +₹{self.cfg.target:.0f}). "
-                        f"Done for today ✅") if live else (
+                        f"{done}") if live else (
                         f"🎯 SELL {name} now: target likely hit (Nifty {abs(move):.0f} pts your way, "
-                        f"≈ +₹{self.cfg.target:.0f}). Check Groww. Done for today ✅")
+                        f"≈ +₹{self.cfg.target:.0f}). Check Groww. {done}")
                 self._exit_main(st, now, ltp, prem, "TARGET", text)
             self._close_variants(tr, ltp, prem, "TARGET")
             self._maybe_finish(st, now)
@@ -1174,9 +1201,29 @@ class Engine:
             if v["open"]:
                 v.update(open=False, outcome=outcome, pnl=round(self._pnl(tr, ltp, prem, outcome, v["risk"])))
 
+    def _can_second(self, st, tr, now) -> bool:
+        """A second trade is allowed only after a morning TARGET, once a day, before 2:30 PM."""
+        return (self.cfg.second_trade and tr.get("window") == "AM" and not st.trades
+                and not st.skip_day and now.time() < PM_END)
+
     def _maybe_finish(self, st, now) -> None:
         tr = st.trade
         if tr.get("outcome") and not any(v["open"] for v in tr.get("variants", {}).values()):
+            if tr["outcome"] == "TARGET" and self._can_second(st, tr, now):
+                st.trades.append(tr)
+                st.trade, st.entered, st.bonus = None, False, True
+                self.n.send("🎁 Morning win booked. I'll still watch 1:00-2:30 PM for ONE more trade, "
+                            "but only a 🟢 LOW-risk breakout of the midday range. Never after a loss. "
+                            "Stopping now with the win is also fine.")
+                if st.mid_high is not None:
+                    b = self.cfg.buffer
+                    self.once("RANGE_PM", f"📊 Midday range (11:30-1:00)\n"
+                                          f"High {st.mid_high:.0f} | Low {st.mid_low:.0f} | "
+                                          f"Width {st.mid_high - st.mid_low:.0f} pts\n"
+                                          f"CALL trigger: 5-min close above {st.mid_high + b:.0f}\n"
+                                          f"PUT trigger: 5-min close below {st.mid_low - b:.0f}\n"
+                                          f"2nd trade: 🟢 LOW risk only. Watching until 2:30 PM.")
+                return
             self._finish_day(st, now, tr["outcome"], "")
 
     # ---------- paper-trade log and daily summary
@@ -1195,11 +1242,15 @@ class Engine:
         return list(self.mem_rows)
 
     def _append(self, row: dict) -> None:
+        self._append_day([row])
+
+    def _append_day(self, new_rows: list) -> None:
+        """Write all of today's rows at once (one per trade, or one no-trade row)."""
         rows = self._rows()
-        if any(r.get("date") == row["date"] for r in rows):
+        if any(r.get("date") == new_rows[0]["date"] for r in rows):
             return  # already logged today (e.g. a second run)
         if not self.results_path:
-            self.mem_rows.append(row)
+            self.mem_rows.extend(new_rows)
             return
         header_ok = False
         if self.results_path.exists():
@@ -1216,7 +1267,7 @@ class Engine:
             w = csv.DictWriter(f, fieldnames=self.FIELDS, extrasaction="ignore")
             if new:
                 w.writeheader()
-            w.writerow(row)
+            w.writerows(new_rows)
 
     def _scorecard(self) -> str:
         rows = self._rows()
@@ -1258,6 +1309,10 @@ class Engine:
             wins = lambda rs: sum(1 for r in rs if float(r["pnl_net"]) > 0)  # noqa: E731
             text += (f"\nVolume check: strong (1.5×+) {wins(strong)}/{len(strong)} wins | "
                      f"normal {wins(weak)}/{len(weak)} wins")
+        seconds = [r for r in trades if str(r.get("note", "")).startswith("2nd trade")]
+        if seconds:
+            text += (f"\n2nd trades: {sum(1 for r in seconds if float(r['pnl_net']) > 0)}/{len(seconds)} wins, "
+                     f"net {rupees(sum(float(r['pnl_net']) for r in seconds))}")
         report = self._filter_report()
         if report:
             text += "\n" + report
@@ -1325,11 +1380,12 @@ class Engine:
     def _write_day(self, st, now, outcome: str, note: str) -> None:
         if "SUMMARY" in st.sent:
             return
-        tr = st.trade if outcome in self.TRADE_OUTCOMES else None
-        row = {k: "" for k in self.FIELDS}
-        row.update({"date": now.date().isoformat(), "outcome": outcome, "note": note})
-        if tr:
+        done = list(st.trades) + ([st.trade] if st.trade and st.trade.get("outcome") else [])
+        rows = []
+        for tr in done:
+            row = {k: "" for k in self.FIELDS}
             row.update({
+                "date": now.date().isoformat(), "outcome": tr["outcome"], "note": tr.get("note", ""),
                 "side": tr["side"], "option": f"{tr['expiry']} {tr['strike']} {tr['opt']}",
                 "brief": tr.get("brief", "-"), "entry_time": tr.get("entry_time", ""),
                 "entry_prem": "" if tr["entry_prem"] is None else f"{tr['entry_prem']:.2f}",
@@ -1342,29 +1398,41 @@ class Engine:
             })
             for key, v in tr.get("variants", {}).items():
                 row[f"pnl_sl{key}"] = v.get("pnl", "")
-        self._append(row)
+            rows.append(row)
+        if not rows:
+            row = {k: "" for k in self.FIELDS}
+            row.update({"date": now.date().isoformat(), "outcome": outcome, "note": note})
+            rows.append(row)
+        self._append_day(rows)
         day = now.strftime("%a %d %b")
-        if tr:
-            label = {"TARGET": "🎯 target", "STOP": "🛑 SL", "BROKEN": "❌ setup failed",
-                     "TIME": "⏰ 2:45 exit"}
+        label = {"TARGET": "🎯 target", "STOP": "🛑 SL", "BROKEN": "❌ setup failed",
+                 "TIME": "⏰ 2:45 exit"}
+        blocks = []
+        for n_, tr in enumerate(done, 1):
             est = " (estimated: no live premium)" if tr["estimated"] else ""
             if tr["estimated"]:
-                prices = f"Entry at {tr.get('entry_time', '')} → exit at {tr['exit_time']}, {label[outcome]}"
+                prices = f"Entry at {tr.get('entry_time', '')} → exit at {tr['exit_time']}, {label[tr['outcome']]}"
             else:
                 prices = (f"Entry {money(tr['entry_prem'])} at {tr.get('entry_time', '')} → exit "
-                          f"{money(tr['exit_prem'])} at {tr['exit_time']}, {label[outcome]}")
-            body = (f"Trade: BUY NIFTY {tr['strike']} {tr['opt']} ({short_exp(tr['expiry'])})\n"
-                    f"{prices}\n"
-                    f"Result: {rupees(tr['pnl_gross'])}, about {rupees(tr['pnl_net'])} after charges{est}")
+                          f"{money(tr['exit_prem'])} at {tr['exit_time']}, {label[tr['outcome']]}")
+            head = f"Trade {n_}: " if len(done) > 1 else "Trade: "
+            b = (f"{head}BUY NIFTY {tr['strike']} {tr['opt']} ({short_exp(tr['expiry'])})\n"
+                 f"{prices}\n"
+                 f"Result: {rupees(tr['pnl_gross'])}, about {rupees(tr['pnl_net'])} after charges{est}")
             if tr.get("risk"):
-                body += f"\nRisk at entry: {tr['risk']}"
+                b += f"\nRisk at entry: {tr['risk']}"
             if tr.get("vol_ratio") is not None:
-                body += f"\nVolume at entry: {tr['vol_ratio']:.1f}× normal"
+                b += f"\nVolume at entry: {tr['vol_ratio']:.1f}× normal"
             variants = tr.get("variants", {})
             if variants:
-                body += "\nWhat if SL was wider: " + " | ".join(
+                b += "\nWhat if SL was wider: " + " | ".join(
                     f"₹{int(k):,}: {label.get(v.get('outcome'), '?').split(' ')[0]} {rupees(v.get('pnl', 0))}"
                     for k, v in variants.items())
+            blocks.append(b)
+        if done:
+            body = "\n".join(blocks)
+            if len(done) > 1:
+                body += f"\nDay total: about {rupees(sum(t['pnl_net'] for t in done))} after charges"
         else:
             body = f"No trade today ({note})."
         if st.shadows:

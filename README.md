@@ -11,12 +11,12 @@ A read-only bot that watches Nifty 50 every minute during market hours and messa
 | Any time to 11:30 | ⚠️ **GET READY**: Nifty is close to a trigger. Open Groww, keep the order ready, don't buy yet |
 | | ✅ **ENTER NOW**: a 5-min candle closed past the trigger. Option, strike, approx premium, stop and target |
 | | ⏸ / 🚫 / 🏃 No trade: range too narrow or wide, signals conflict, or the move is too late to chase |
-| 1:00 | 📊 Midday range set (only if there was no morning trade) |
+| 1:00 | 📊 Midday range set (if there was no morning trade, or after a morning target) |
 | 1:00–2:30 | Same GET READY / ENTER NOW alerts for the afternoon |
 | After entry | 🎯 target, 🛑 stop, ❌ setup broken (exit now), ⏰ 2:40 warning and 2:45 hard exit |
 | No setup | 🛑 "No trade today" |
 
-**It gives at most one ENTER per day.** After an entry it only manages that trade.
+**Normally one trade per day.** The only exception: if the morning trade hits its **target**, the bot watches 1:00–2:30 PM for **one** more trade and sends it only if it's rated 🟢 LOW risk (🎁 message). Never after a loss, never a third trade. Second trades are tagged in `results.csv` and get their own scorecard line. Set `SECOND_TRADE=0` to switch this off.
 
 ## Morning brief and paper-trade scorecard
 
