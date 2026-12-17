@@ -90,7 +90,8 @@ DEFAULTS = {
     # ORB = the old opening-range breakout with +₹500/−₹500 (lost money every year in that backtest).
     "STRATEGY": "FIRST15",
     "F15_PCT": "0.3",               # first 15 minutes must move at least this % (0.3% ≈ 77 pts at 25,600)
-    "F15_SL_RUPEES": "750",         # stop-loss for FIRST15 trades (₹ on 1 lot); no fixed target
+    "F15_SL_RUPEES": "750",         # stop-loss for FIRST15 trades (₹ on 1 lot)
+    "F15_TARGET_RUPEES": "750",     # target for FIRST15 trades; 0 = no target, hold to 2:45
     "F15_LAST_ENTRY": "09:40",      # don't enter later than this (the edge is measured at 9:30)
 }
 
@@ -121,6 +122,7 @@ class Config:
     strategy: str = "FIRST15"
     f15_pct: float = 0.3
     f15_sl: float = 750.0
+    f15_target: float = 750.0
     f15_last_entry: str = "09:40"
 
     @property
@@ -169,6 +171,7 @@ def load_config(path: Path) -> Config:
         strategy=values["STRATEGY"].upper(),
         f15_pct=float(values["F15_PCT"]),
         f15_sl=float(values["F15_SL_RUPEES"]),
+        f15_target=float(values["F15_TARGET_RUPEES"]),
         f15_last_entry=values["F15_LAST_ENTRY"],
     )
 
@@ -1054,33 +1057,34 @@ class Engine:
         opt = "CE" if side == "CALL" else "PE"
         strike = self._strike(ltp, side, exp_day)
         prem = self._premium(strike, opt)
-        sl_rs = self.cfg.f15_sl
+        sl_rs, tgt_rs = self.cfg.f15_sl, self.cfg.f15_target
         sl = tick_up(prem - sl_rs / self.cfg.lot) if prem else None
+        tgt = tick_up(prem + tgt_rs / self.cfg.lot) if (prem and tgt_rs) else None
         st.entered = True
         st.trade = {
             "side": side, "opt": opt, "strike": strike, "expiry": exp, "level": c15,
-            "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": None, "no_target": True,
-            "sl_rs": sl_rs, "mode": "F15", "window": "F15",
+            "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt, "no_target": not tgt_rs,
+            "sl_rs": sl_rs, "tgt_rs": tgt_rs, "mode": "F15", "window": "F15",
             "candle": last_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
             "brief": "-", "vol_ratio": None, "risk": "", "variants": {}, "note": f"first 15 min {move:+.0f} pts",
         }
         name = f"NIFTY {strike} {opt}"
         if prem:
-            prices = (f"Buy at: ₹{prem:.2f}\n"
-                      f"Stop-loss: ₹{sl:.2f} (−₹{sl_rs:.0f})\n")
-            groww = f"In Groww: right after buying, place a stop-loss SELL at ₹{sl:.2f}. No target order."
+            prices = f"Buy at: ₹{prem:.2f}\nStop-loss: ₹{sl:.2f} (−₹{sl_rs:.0f})\n"
+            prices += f"Target: ₹{tgt:.2f} (+₹{tgt_rs:.0f})\n" if tgt_rs else "Target: none, hold until 2:45 PM.\n"
         else:
             prices = (f"Buy at: market price in Groww\n"
                       f"Stop-loss: buy price − ₹{sl_rs / self.cfg.lot:.2f} (−₹{sl_rs:.0f})\n")
-            groww = "In Groww: right after buying, place a stop-loss SELL. No target order."
+            prices += (f"Target: buy price + ₹{tgt_rs / self.cfg.lot:.2f} (+₹{tgt_rs:.0f})\n" if tgt_rs
+                       else "Target: none, hold until 2:45 PM.\n")
+        groww = (f"In Groww: set Safe Exit right after buying (+₹{tgt_rs:.0f} / −₹{sl_rs:.0f}). Exit by 2:45 PM."
+                 if tgt_rs else "In Groww: place a stop-loss SELL right after buying. Exit by 2:45 PM.")
         word = "up" if side == "CALL" else "down"
         self.n.send(
             f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
             f"{prices}"
-            f"Target: none. Hold until 2:45 PM unless the stop-loss hits.\n"
             f"{groww}\n"
-            f"Why: Nifty moved {abs(move):.0f} pts {word} in the first 15 minutes and the trend agrees.\n"
-            f"Expect most of these trades to hit the stop-loss; the big trend days pay for them."
+            f"Why: Nifty moved {abs(move):.0f} pts {word} in the first 15 minutes and the trend agrees."
         )
 
     # ---------- ranges
@@ -1236,14 +1240,15 @@ class Engine:
         elif live:
             hit_target = prem is not None and prem >= tr["tgt_prem"]
         else:
-            hit_target = move >= self.cfg.tgt_pts / delta
+            hit_target = move >= (tr.get("tgt_rs", self.cfg.target) / self.cfg.lot) / delta
         if hit_target:
             if main_open:
                 done = "Morning trade done ✅" if self._can_second(st, tr, now) else "Done for today ✅"
-                text = (f"🎯 SELL {name} now: target hit (≈ ₹{prem:.2f}, +₹{self.cfg.target:.0f}). "
+                tg_rs = tr.get("tgt_rs", self.cfg.target)
+                text = (f"🎯 SELL {name} now: target hit (≈ ₹{prem:.2f}, +₹{tg_rs:.0f}). "
                         f"{done}") if live else (
                         f"🎯 SELL {name} now: target likely hit (Nifty {abs(move):.0f} pts your way, "
-                        f"≈ +₹{self.cfg.target:.0f}). Check Groww. {done}")
+                        f"≈ +₹{tg_rs:.0f}). Check Groww. {done}")
                 self._exit_main(st, now, ltp, prem, "TARGET", text)
             self._close_variants(tr, ltp, prem, "TARGET")
             self._maybe_finish(st, now)
@@ -1286,14 +1291,14 @@ class Engine:
     def _pnl(self, tr, ltp, prem, outcome: str, risk: float) -> float:
         """P&L the way Groww Safe Exit books it: +target, −risk, or the current price in between."""
         if outcome == "TARGET":
-            gross = self.cfg.target
+            gross = tr.get("tgt_rs") or self.cfg.target
         elif outcome == "STOP":
             gross = -risk
         elif tr["entry_prem"] and prem is not None:
             gross = (prem - tr["entry_prem"]) * self.cfg.lot
         else:
             gross = self._move(tr, ltp) * self.cfg.delta_est * self.cfg.lot
-        cap = float("inf") if tr.get("no_target") else self.cfg.target
+        cap = float("inf") if tr.get("no_target") else (tr.get("tgt_rs") or self.cfg.target)
         return max(-risk, min(cap, gross))
 
     def _exit_main(self, st, now, ltp, prem, outcome: str, text: str) -> None:
@@ -1393,7 +1398,8 @@ class Engine:
         verdict = "above" if rate >= 55 else "below"
         if self.cfg.strategy == "FIRST15":
             text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
-                    f"avg {rupees(net / len(trades))} per trade (backtest 2017-26: about +₹313, 1 in 5 wins) | "
+                    f"avg {rupees(net / len(trades))} per trade (backtest 2017-26 with ₹750/₹750: about +₹130, "
+                    f"2 in 3 wins) | "
                     f"net {rupees(net)}")
         else:
             text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "

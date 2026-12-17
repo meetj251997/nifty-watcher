@@ -35,3 +35,16 @@ FIRST15 risks:
 1 Oct – 17 Dec 2026: FIRST15 about +₹10,100 on 13 trades (2 big wins, 11 stop-losses); the old rule about +₹250.
 
 Past results don't guarantee future ones.
+
+## Exit choice for FIRST15 (stop-loss ₹750)
+
+| Exit | Wins | Avg per month | Profitable months | Worst drop |
+|---|---|---|---|---|
+| Target ₹500 | 71% | +₹190 | 54% | −₹9,520 |
+| **Target ₹750 (bot default)** | **65%** | **+₹467** | **62%** | **−₹7,560** |
+| Target ₹1,000 | 55% | +₹456 | 60% | −₹11,410 |
+| No target, exit 2:45 | 21% | +₹1,141 | 45% | −₹20,821 |
+
+With the ₹750 target: 2-month periods profitable 67% of the time, 3-month 72%, 6-month 79%, 12-month 91%.
+No version out of ~25,600 was profitable in every month; the best reached about 65% of months.
+17 Oct – 17 Dec 2026 (9 trades): −₹4,560 with the ₹750 target.

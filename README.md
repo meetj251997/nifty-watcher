@@ -9,10 +9,12 @@ Chosen after testing about 25,600 rule/exit combinations on 1-minute Nifty data 
 
 - **9:30 AM:** if Nifty moved at least **0.3%** (about 77 points) in the first 15 minutes, and the 5-min close is on
   the same side of the 20-EMA, buy a 1-strike ITM option in that direction (CE if up, PE if down). Otherwise no trade.
-- **Stop-loss ₹750** on 1 lot. **No fixed target.** Exit at **2:45 PM** if the stop-loss hasn't hit.
+- **Stop-loss ₹750 and target ₹750** on 1 lot (Groww Safe Exit). Exit at **2:45 PM** if neither hits.
 - At most one trade a day, no entries after 9:40.
-- Expect about 1 win in 5. In the backtest the average trade made about +₹313 after ~₹90 costs (about ₹1,100 a month),
-  but only 45% of months were positive, the worst losing run was 24 trades and the worst drop was about −₹21,000.
+- Backtest 2017-2026 with these settings: about 2 wins in 3, about +₹470 a month on average after ~₹90 costs,
+  worst drop about −₹7,600. Profitable in 62% of months, 72% of 3-month periods, 91% of 12-month periods.
+  `F15_TARGET_RUPEES=0` (no target, hold to 2:45) made more on average (about ₹1,140 a month) but swung far more
+  (worst drop about −₹21,000, 45% of months profitable).
 
 `STRATEGY=ORB` switches back to the old opening-range rules below (+₹500 / −₹500), which lost money in every year of
 the same backtest.
