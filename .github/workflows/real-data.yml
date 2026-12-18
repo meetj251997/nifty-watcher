@@ -8,7 +8,7 @@ on:
         type: string
         default: "AB"
       job:
-        description: "replay = check live rules; grid = P&L grid for the rule search; expiry = expiry-day check"
+        description: "replay = check live rules; grid = P&L grid for the rule search; expiry = expiry-day check; sell = option-selling grid"
         type: string
         default: "replay"
 
@@ -35,6 +35,8 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.job }}" = "grid" ]; then
             python research/real/grid_real.py
+          elif [ "${{ github.event.inputs.job }}" = "sell" ]; then
+            python research/real/sell_grid.py
           elif [ "${{ github.event.inputs.job }}" = "expiry" ]; then
             python research/real/expiry_grid.py "${{ github.event.inputs.which }}"
           else
