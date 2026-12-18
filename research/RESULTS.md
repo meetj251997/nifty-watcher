@@ -98,3 +98,22 @@ Same trades, 1 lot, after ₹90 costs, May 2021 - Jul 2026:
   3:10 persistence entry, other SL/target/exit times, ATM instead of 1-ITM): none was positive in both
   2021-23 and 2024-26 with a realistic (1-minute) entry.
 - Verdict: no dependable edge for either rule. Do not trade them with real money; paper alerts only.
+
+## Rule search on real option prices (18 Dec 2026)
+
+grid_real.py (runner) -> P&L for every day x 9 entry times x direction x 36 exit plans (1-ITM buy), debit spreads,
+short iron flies (W 200/300), all with a 1-minute-late entry and costs (₹90 / ₹180 / ₹360).
+search_real.py tested 56,640 rules (momentum/reversal, open or previous-close reference, 6 thresholds, day
+filters). Selection fixed in advance: positive in 2021-22 AND 2023-24, t >= 2.5, neighbours positive; then 2025-26.
+
+- Base rate: only 7.9% of all rules were positive over 2021-24; 12.4% over 2025-26.
+- 30 survivors, almost all ONE family: expiry day, ~2 PM, momentum from today's open. No iron fly, no reversal,
+  no morning rule survived.
+- Best pre-selected rule: expiry day, at 14:00 if |Nifty - open| >= 0.5%, buy 1-ITM in that direction ~14:01,
+  no stop, target ₹1,500, sell at 15:00 latest. Real prices May 2021 - May 2026: 92 trades, 71% wins,
+  avg ₹553/trade after costs, worst ₹-3,639, drop ₹-4,567; 2021-22 ₹725, 2023-24 ₹523, 2025-26 ₹364.
+  Second source (Upstox, Oct 2024 - Jun 2026): same result (₹363/trade, 33 trades).
+- Red flags: entry 14:15 loses in every period and 13:00 loses (13:15 and 13:45 positive) -> timing-fragile;
+  any stop of ₹1,000 kills it (needs no stop; single losses ₹3-5k); 2 minutes late -> 2025-26 only ₹103/trade;
+  only 10 trades in the Tuesday-expiry era; 2025-26 t-stat ~1.2 (not significant alone).
+- Verdict: weak, fragile, not fit for real money. At most a paper-only watch.
