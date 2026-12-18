@@ -59,6 +59,7 @@ PM_START, PM_END = dtime(13, 0), dtime(14, 30)       # afternoon entry window
 EXIT_WARN, HARD_EXIT = dtime(14, 40), dtime(14, 45)  # exit reminder / hard exit
 HOLIDAY_CHECK = dtime(9, 40)
 F15_DECIDE = dtime(9, 30)                              # FIRST15 decides after the 9:25 candle closes
+F15_READY_FROM = dtime(9, 22)                          # FIRST15 "get ready" window (9:22-9:29)
 CANDLE = timedelta(minutes=5)
 
 log = logging.getLogger("nifty_watcher")
@@ -1041,6 +1042,27 @@ class Engine:
         "HIGH": ("🔴 HIGH", "59% wins, about breakeven after costs. Consider skipping"),
     }
 
+    def _f15_ready(self, st, now, today, ema, ltp) -> None:
+        """9:22-9:29: if Nifty is already most of the way to the 9:30 trigger, warn so the order is ready."""
+        if today.empty or "F15_READY" in st.sent:
+            return
+        day_open = float(today["Open"].iloc[0])
+        need = day_open * self.cfg.f15_pct / 100
+        move = ltp - day_open
+        if abs(move) < 0.6 * need:
+            return
+        side = "CALL" if move > 0 else "PUT"
+        last_c, last_e = float(today["Close"].iloc[-1]), float(ema.loc[today.index[-1]])
+        if (side == "CALL" and last_c <= last_e) or (side == "PUT" and last_c >= last_e):
+            return   # the trend line disagrees, so 9:30 would be "no trade" anyway
+        opt = "CE" if side == "CALL" else "PE"
+        exp, exp_day = self._expiry(now)
+        strike = self._strike(ltp, side, exp_day)
+        self.once("F15_READY",
+                  f"⚡ GET READY: Nifty is {move:+.0f} pts since the open (needs {need:.0f}+ at 9:30).\n"
+                  f"If it holds, I'll send BUY NIFTY {strike} {opt} ({short_exp(exp)}) at 9:30.\n"
+                  f"Open Groww and load this option now. Don't buy yet.")
+
     # ---------- FIRST15: follow a strong first 15 minutes (9:15-9:30), SL only, exit 2:45
     def _step_first15(self, st, now, today, ema, ltp, last_idx, last_close) -> None:
         if st.done:
@@ -1049,7 +1071,12 @@ class Engine:
         if st.trade:
             self._manage(st, now, ltp, last_idx, last_close)
             return
-        if st.entered or now.time() < F15_DECIDE:
+        if st.entered:
+            return
+        if F15_READY_FROM <= now.time() < F15_DECIDE:
+            self._f15_ready(st, now, today, ema, ltp)
+            return
+        if now.time() < F15_DECIDE:
             return
         first = rows_between(today, OR_START, F15_DECIDE)
         last_entry = dtime(*map(int, self.cfg.f15_last_entry.split(":")))

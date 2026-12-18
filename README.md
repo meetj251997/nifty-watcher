@@ -11,6 +11,8 @@ Chosen after testing about 25,600 rule/exit combinations on 1-minute Nifty data 
   the same side of the 20-EMA, buy a 1-strike ITM option in that direction (CE if up, PE if down). Otherwise no trade.
 - **Stop-loss ₹750 and target ₹750** on 1 lot (Groww Safe Exit). Exit at **2:45 PM** if neither hits.
 - At most one trade a day, no entries after 9:40.
+- **⚡ GET READY between 9:22 and 9:29** if Nifty is already 60% of the way to the trigger and the trend agrees,
+  with the strike to load in Groww.
 - Every BUY shows a **risk rating** from market volatility (🟢 under 12%, 🟡 12-18%, 🔴 18%+), the only
   factor that held up in the backtest. 🔴 HIGH days were about breakeven: consider skipping them.
 - Backtest 2017-2026 with these settings: about 2 wins in 3, about +₹470 a month on average after ~₹90 costs,
