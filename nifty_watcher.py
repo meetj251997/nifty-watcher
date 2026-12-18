@@ -703,6 +703,15 @@ def short_exp(exp: str) -> str:
         return str(exp)
 
 
+def groww_chain(exp: str) -> str:
+    """Link to the Nifty option chain for this expiry on Groww (opens the app if it handles groww.in links)."""
+    try:
+        d = datetime.strptime(exp, "%d-%b-%Y").date()
+        return f"📲 Open in Groww: https://groww.in/options/nifty?expiry={d:%Y-%m-%d}"
+    except (TypeError, ValueError):
+        return "📲 Open in Groww: https://groww.in/options/nifty"
+
+
 def rupees(x: float) -> str:
     return f"{'+' if x >= 0 else '−'}₹{abs(x):,.0f}"
 
@@ -1082,7 +1091,7 @@ class Engine:
         self.once("F15_READY",
                   f"⚡ GET READY: Nifty is {move:+.0f} pts since the open (needs {need:.0f}+ at 9:30).\n"
                   f"If it holds, I'll send BUY NIFTY {strike} {opt} ({short_exp(exp)}) at 9:30.\n"
-                  f"Open Groww and load this option now. Don't buy yet.")
+                  f"Open Groww and load this option now. Don't buy yet.\n{groww_chain(exp)}")
 
     # ---------- FIRST15: follow a strong first 15 minutes (9:15-9:30), SL only, exit 2:45
     def _step_first15(self, st, now, today, ema, ltp, last_idx, last_close) -> None:
@@ -1171,7 +1180,8 @@ class Engine:
             f"{prices}"
             f"{risk_line}"
             f"{groww}\n"
-            f"Why: Nifty moved {abs(move):.0f} pts {word} in the first 15 minutes and the trend agrees."
+            f"Why: Nifty moved {abs(move):.0f} pts {word} in the first 15 minutes and the trend agrees.\n"
+            f"{groww_chain(exp)}"
         )
 
     # ---------- ranges
@@ -1945,7 +1955,7 @@ class LastHalf:
                 strike = self.eng._strike(ltp, side, exp_day)
                 self.n.send(f"⚡ GET READY for 3:00 PM: Nifty is {100 * (ltp / prev - 1):+.2f}% vs yesterday's close "
                             f"(needs {self.cfg.l30_pct:g}%).\nIf it holds, I'll send BUY NIFTY {strike} {opt} "
-                            f"({short_exp(exp)}) at 3:00. Load it in Groww now. Don't buy yet.")
+                            f"({short_exp(exp)}) at 3:00. Load it in Groww now. Don't buy yet.\n{groww_chain(exp)}")
                 warned = True
             self.sleep(15)
         ltp = None
@@ -1978,7 +1988,8 @@ class LastHalf:
                f"Buy at: market price\nStop-loss: buy price − ₹{sl_rs / lot:.2f} (−₹{sl_rs:.0f})\n")
             + "Target: none. SELL at 3:15 PM sharp (Groww auto squares off at 3:20).\n"
             f"In Groww: place the stop-loss SELL right after buying.\n"
-            f"Why: Nifty is {abs(100 * move / prev):.2f}% {word} from yesterday's close at 3:00 (late-day momentum).")
+            f"Why: Nifty is {abs(100 * move / prev):.2f}% {word} from yesterday's close at 3:00 (late-day momentum).\n"
+            f"{groww_chain(exp)}")
         entry_time, entry_spot = now.strftime("%H:%M"), ltp
         outcome, exit_prem, est = None, None, prem is None
         while outcome is None:
