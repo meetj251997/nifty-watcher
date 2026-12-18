@@ -1586,3 +1586,9 @@ days with a weekly expiry file 1237
 262/263 2026-06-09 days 5 t=308s
 263/263 2026-07-07 days 3 t=309s
 grid saved 1237 days 310s BUY filled 0.9671921315009432 SPR 0.9670237132848288 FLY 0.9904338453247103
+A expiry days loaded 259 286s
+A expiry days 259 filled 1.0
+B 2024 expiry days so far 13
+B 2025 expiry days so far 66
+B 2026 expiry days so far 90
+B expiry days 90 filled 0.9854166666666667
