@@ -7,6 +7,10 @@ on:
         description: "Data sources: A (2021-2026), B (Oct 2024-2026), AB = both"
         type: string
         default: "AB"
+      job:
+        description: "replay = check live rules; grid = P&L grid for the rule search"
+        type: string
+        default: "replay"
 
 permissions:
   contents: write             # saves per-trade results in research/real/out/ (no raw prices)
@@ -28,7 +32,12 @@ jobs:
       - name: Replay candidates on real option prices
         env:
           HF_HUB_DISABLE_PROGRESS_BARS: "1"
-        run: python research/real/real_replay.py "${{ github.event.inputs.which }}"
+        run: |
+          if [ "${{ github.event.inputs.job }}" = "grid" ]; then
+            python research/real/grid_real.py
+          else
+            python research/real/real_replay.py "${{ github.event.inputs.which }}"
+          fi
       - name: Save results
         if: always()
         run: |
@@ -36,7 +45,7 @@ jobs:
           git config user.email "nifty-watcher-bot@users.noreply.github.com"
           git add research/real/out
           if ! git diff --cached --quiet; then
-            git commit -m "Real option replay results (${{ github.event.inputs.which }})"
+            git commit -m "Real option ${{ github.event.inputs.job }} results"
             git pull --rebase origin main
             git push origin HEAD:main
           fi
