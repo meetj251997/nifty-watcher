@@ -20,6 +20,20 @@ Chosen after testing about 25,600 rule/exit combinations on 1-minute Nifty data 
   `F15_TARGET_RUPEES=0` (no target, hold to 2:45) made more on average (about ₹1,140 a month) but swung far more
   (worst drop about −₹21,000, 45% of months profitable).
 
+## 3 PM rule (added 18 Dec 2026)
+
+Late-day momentum, documented by Gao, Han, Li & Zhou (Journal of Financial Economics, 2018) and by Baltussen,
+Da, Lammers & Martens (JFE, 2021) across 60+ futures markets.
+
+- **3:00 PM:** if Nifty is at least **0.8%** above or below yesterday's close, buy a 1-strike ITM option that way.
+- **Stop-loss ₹500, no target, SELL at 3:15 PM** (Groww auto squares off intraday F&O at 3:20 PM).
+- ⚡ GET READY at 2:55 if Nifty is already near the trigger.
+- Backtest 2017-2026 (1 lot, ~₹90 costs): about 6 trades a month, 2 in 5 win, about +₹1,140 a month, positive in
+  9 of 10 years; in plain Nifty points +5 per trade vs ~2.3 points of cost. Entering at 3:05 instead lost money, so
+  act at 3:00. With the 9:30 rule: about +₹1,610 a month, positive in all 10 years, worst drop about −₹12,000.
+- GitHub jobs are limited to 6 hours, so the morning run starts a separate afternoon run (`mode=afternoon`) when it
+  finishes. `L30=0` switches the 3 PM rule off.
+
 `STRATEGY=ORB` switches back to the old opening-range rules below (+₹500 / −₹500), which lost money in every year of
 the same backtest.
 

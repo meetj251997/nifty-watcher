@@ -61,3 +61,16 @@ Only market volatility (20-day realised volatility of Nifty) gave the same answe
 | 18% and above | 🔴 HIGH | 128 | 59% | +₹39 (+64 / 0) |
 
 Skipping HIGH days: average per trade +₹128 → +₹167, worst drop −₹7,560 → −₹6,720.
+
+## Candlesticks, sessions and the 3 PM rule (18 Dec 2026, research/patterns.py, lasthalf*.py)
+
+- 10 classic candlestick signals (engulfing, hammer/shooting star, three soldiers/crows, inside-bar breakout,
+  marubozu; 5-min and 15-min) as their own trades: all lost money in 2017-22, 2023-24 and 2025-26.
+- Candle-shape, gap, previous-day and weekday filters on the 9:30 rule: no steady improvement.
+- Measuring the morning move from yesterday's close instead of today's open: worse.
+- **3 PM rule** (≥0.8% from yesterday's close at 3:00, SL ₹500, no target, sell 3:15): 686 trades, 41% wins,
+  avg +₹195, +₹1,144 a month (2017-22 +₹1,302, 2023-24 +₹1,018, 2025-26 +₹813), worst drop −₹10,648,
+  positive in 9 of 10 years; still positive with ₹150 costs and on non-expiry days alone. Plain Nifty points with a
+  20-point stop, 3:00 to 3:25: +5.0 points per trade, t = 5.1.
+- 9:30 rule + 3 PM rule: about 9.5 trades a month, 50% wins, +₹1,611 a month, 68% of months positive,
+  positive in all 10 years (2026: +₹15,471), worst drop −₹11,968.

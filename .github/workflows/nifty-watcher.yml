@@ -6,13 +6,14 @@ on:
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       mode:
-        description: "test = send a test message now, live = watch the market now"
+        description: "test = send a test message now, live = watch the morning now, afternoon = run the 3 PM rule today"
         type: choice
-        options: [test, live]
+        options: [test, live, afternoon]
         default: test
 
 permissions:
   contents: write             # lets the job save results.csv (the paper-trade log)
+  actions: write              # lets the morning run start the 3 PM run
 
 concurrency:
   group: nifty-watcher        # never run two watchers at once
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,6 +40,8 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.mode }}" = "test" ]; then
             python nifty_watcher.py --test
+          elif [ "${{ github.event.inputs.mode }}" = "afternoon" ]; then
+            python nifty_watcher.py --afternoon
           else
             python nifty_watcher.py --until-close
           fi
@@ -52,4 +55,18 @@ jobs:
             git commit -m "Paper trade result $(TZ=Asia/Kolkata date +%F)"
             git pull --rebase origin main
             git push origin HEAD:main
+          fi
+      - name: Start the 3 PM run
+        # A GitHub job can run at most 6 hours, so the morning run hands over to a separate afternoon run.
+        # It waits in the queue until this job ends, then sleeps until 2:55 PM.
+        if: always() && github.event.inputs.mode == 'live'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(TZ=Asia/Kolkata date +%H%M)
+          dow=$(TZ=Asia/Kolkata date +%u)
+          if [ "$dow" -le 5 ] && [ "$now" -ge 0925 ] && [ "$now" -lt 1455 ]; then
+            gh workflow run nifty-watcher.yml --ref main -f mode=afternoon -R "${{ github.repository }}"
+          else
+            echo "Not starting the 3 PM run (day $dow, time $now)."
           fi

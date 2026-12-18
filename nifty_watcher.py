@@ -95,6 +95,11 @@ DEFAULTS = {
     "F15_SL_RUPEES": "750",         # stop-loss for FIRST15 trades (₹ on 1 lot)
     "F15_TARGET_RUPEES": "750",     # target for FIRST15 trades; 0 = no target, hold to 2:45
     "F15_LAST_ENTRY": "09:40",      # don't enter later than this (the edge is measured at 9:30)
+    # 3 PM rule (late-day momentum, Gao et al. 2018; Baltussen et al. 2021): at 3:00, if Nifty is at least
+    # L30_PCT away from yesterday's close, buy that way; SL only; sell at 3:15 (Groww squares off at 3:20).
+    "L30": "1",
+    "L30_PCT": "0.8",
+    "L30_SL_RUPEES": "500",
 }
 
 
@@ -126,6 +131,9 @@ class Config:
     f15_sl: float = 750.0
     f15_target: float = 750.0
     f15_last_entry: str = "09:40"
+    l30: bool = True
+    l30_pct: float = 0.8
+    l30_sl: float = 500.0
 
     @property
     def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
@@ -175,6 +183,9 @@ def load_config(path: Path) -> Config:
         f15_sl=float(values["F15_SL_RUPEES"]),
         f15_target=float(values["F15_TARGET_RUPEES"]),
         f15_last_entry=values["F15_LAST_ENTRY"],
+        l30=values["L30"] not in ("0", "false", "False", "no"),
+        l30_pct=float(values["L30_PCT"]),
+        l30_sl=float(values["L30_SL_RUPEES"]),
     )
 
 
@@ -305,6 +316,16 @@ class NSEOptions:
             r = self.s.get(self.BASE + path, params=params, timeout=10)
         r.raise_for_status()
         return r.json()
+
+    def index_prev_close(self) -> Optional[float]:
+        """Yesterday's official NIFTY 50 close from NSE (None if unavailable)."""
+        try:
+            for row in self._get("/api/allIndices", {}).get("data", []):
+                if row.get("index") == "NIFTY 50" and row.get("previousClose"):
+                    return float(row["previousClose"])
+        except Exception:  # noqa: BLE001
+            return None
+        return None
 
     def index_open(self) -> Optional[float]:
         """Today's official NIFTY 50 open from NSE (None if unavailable)."""
@@ -1409,7 +1430,8 @@ class Engine:
 
     # ---------- paper-trade log and daily summary
     BASE_FIELDS = ["date", "outcome", "side", "option", "brief", "entry_time", "entry_prem",
-                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "vol_ratio", "risk", "note"]
+                   "exit_time", "exit_prem", "pnl_gross", "pnl_net", "estimated", "vol_ratio", "risk", "note",
+                   "session"]
     TRADE_OUTCOMES = ("TARGET", "STOP", "BROKEN", "TIME")
 
     @property
@@ -1428,8 +1450,9 @@ class Engine:
     def _append_day(self, new_rows: list) -> None:
         """Write all of today's rows at once (one per trade, or one no-trade row)."""
         rows = self._rows()
-        if any(r.get("date") == new_rows[0]["date"] for r in rows):
-            return  # already logged today (e.g. a second run)
+        sess = new_rows[0].get("session") or "AM"
+        if any(r.get("date") == new_rows[0]["date"] and (r.get("session") or "AM") == sess for r in rows):
+            return  # this session is already logged today (e.g. a second run)
         if not self.results_path:
             self.mem_rows.extend(new_rows)
             return
@@ -1463,10 +1486,14 @@ class Engine:
         rate = 100 * wins / len(trades)
         verdict = "above" if rate >= 55 else "below"
         if self.cfg.strategy == "FIRST15":
-            text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
-                    f"avg {rupees(net / len(trades))} per trade (backtest 2017-26 with ₹750/₹750: about +₹130, "
-                    f"2 in 3 wins) | "
-                    f"net {rupees(net)}")
+            text = f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | net {rupees(net)}"
+            for sess, label, bt_note in (("AM", "9:30 trades", "backtest: 2 in 3 win, avg about +₹130"),
+                                         ("PM", "3 PM trades", "backtest: 2 in 5 win, avg about +₹195")):
+                rs = [r for r in trades if (r.get("session") or "AM") == sess]
+                if rs:
+                    n_net = sum(float(r["pnl_net"]) for r in rs)
+                    text += (f"\n{label}: {sum(1 for r in rs if float(r['pnl_net']) > 0)}/{len(rs)} wins, "
+                             f"avg {rupees(n_net / len(rs))} ({bt_note})")
         else:
             text = (f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | "
                     f"win rate {rate:.0f}% ({verdict} the ~55% needed) | net {rupees(net)}")
@@ -1481,7 +1508,8 @@ class Engine:
                 parts.append(f"SL ₹{x:,.0f}: {rupees(sum(vals))} ({won}/{len(vals)} wins)")
             if parts:
                 text += f"\nSL comparison ({len(comp)} trade(s)): " + " | ".join(parts)
-        rated = [r for r in trades if r.get("risk") in ("LOW", "MEDIUM", "HIGH")]
+        rated = [r for r in trades if r.get("risk") in ("LOW", "MEDIUM", "HIGH")
+                 and (r.get("session") or "AM") == "AM"]
         if rated:
             parts = []
             for lv in ("LOW", "MEDIUM", "HIGH"):
@@ -1792,8 +1820,8 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
         return
     if until_close:  # a backup run must not watch a day that is already finished
         today = datetime.now(IST).date().isoformat()
-        if any(r.get("date") == today for r in eng._rows()):
-            log.info("Today is already logged in results.csv; nothing to do.")
+        if any(r.get("date") == today and (r.get("session") or "AM") == "AM" for r in eng._rows()):
+            log.info("Today's morning is already logged in results.csv; nothing to do.")
             return
     started_today: Optional[date] = None
     last_ok, gap_warned = time.time(), False
@@ -1815,6 +1843,7 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
                 if now.time() <= dtime(9, 40):
                     notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
                                   + ("I check the first 15 minutes at 9:30 and alert you if there's a trade."
+                                     + (" The 3 PM check runs separately." if cfg.l30 else "")
                                      if cfg.strategy == "FIRST15" else
                                      "Opening range at 9:45, then I'll alert you if a setup forms."))
                 else:
@@ -1850,6 +1879,158 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
             time.sleep(30)
 
 
+L30_READY = dtime(14, 55)
+L30_ENTRY = dtime(15, 0)
+L30_LAST_ENTRY = dtime(15, 2)
+L30_EXIT = dtime(15, 15)
+
+
+class LastHalf:
+    """3 PM rule: late-day momentum. One trade at most, SL only, sold at 3:15 PM."""
+
+    def __init__(self, cfg: Config, notifier: "Notifier", nse, eng: "Engine", src,
+                 now_fn=lambda: datetime.now(IST), sleep_fn=time.sleep):
+        self.cfg, self.n, self.nse, self.eng, self.src = cfg, notifier, nse, eng, src
+        self.now, self.sleep = now_fn, sleep_fn
+
+    def _prev_close(self, today: date) -> Optional[float]:
+        y = None
+        try:
+            daily = self.src._hist(YahooSource.NIFTY, "10d", "1d")
+            before = daily[[i.date() < today for i in daily.index]]
+            y = float(before["Close"].iloc[-1]) if not before.empty else None
+        except Exception:  # noqa: BLE001
+            y = None
+        n = self.nse.index_prev_close() if self.nse and hasattr(self.nse, "index_prev_close") else None
+        if n and (y is None or abs(n / y - 1) < 0.03):
+            return n
+        return y
+
+    def _ltp(self) -> Optional[float]:
+        try:
+            with time_limit(30):
+                return self.src.last_price()
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _log(self, day: date, row: dict) -> None:
+        base = {k: "" for k in self.eng.FIELDS}
+        base.update({"date": day.isoformat(), "session": "PM", "brief": "-"})
+        base.update(row)
+        self.eng._append_day([base])
+
+    def run(self) -> None:
+        now = self.now()
+        today = now.date()
+        if now.weekday() >= 5 or now.time() > L30_LAST_ENTRY:
+            log.info("3 PM rule: nothing to do now.")
+            return
+        if any(r.get("date") == today.isoformat() and r.get("session") == "PM" for r in self.eng._rows()):
+            log.info("3 PM rule: already logged today.")
+            return
+        while self.now().time() < L30_READY:
+            self.sleep(min(600.0, max(5.0, (datetime.combine(today, L30_READY, IST) - self.now()).total_seconds())))
+        prev = self._prev_close(today)
+        if not prev:
+            log.info("3 PM rule: no previous close (holiday or data problem).")
+            return
+        need = prev * self.cfg.l30_pct / 100
+        warned = False
+        while self.now().time() < L30_ENTRY:          # 2:55-2:59: heads-up if a signal is likely
+            ltp = self._ltp()
+            if ltp and not warned and abs(ltp - prev) >= 0.75 * need:
+                side = "CALL" if ltp > prev else "PUT"
+                opt = "CE" if side == "CALL" else "PE"
+                exp, exp_day = self.eng._expiry(self.now())
+                strike = self.eng._strike(ltp, side, exp_day)
+                self.n.send(f"⚡ GET READY for 3:00 PM: Nifty is {100 * (ltp / prev - 1):+.2f}% vs yesterday's close "
+                            f"(needs {self.cfg.l30_pct:g}%).\nIf it holds, I'll send BUY NIFTY {strike} {opt} "
+                            f"({short_exp(exp)}) at 3:00. Load it in Groww now. Don't buy yet.")
+                warned = True
+            self.sleep(15)
+        ltp = None
+        while ltp is None and self.now().time() <= L30_LAST_ENTRY:
+            ltp = self._ltp()
+            if ltp is None:
+                self.sleep(10)
+        now = self.now()
+        if ltp is None:
+            log.info("3 PM rule: no price at 3:00.")
+            return
+        move = ltp - prev
+        if abs(move) < need:
+            self.n.send(f"⏸ 3:00 PM: Nifty is {100 * move / prev:+.2f}% vs yesterday's close (needs "
+                        f"{self.cfg.l30_pct:g}% either way). No 3 PM trade today.")
+            self._log(today, {"outcome": "NO_TRADE", "note": f"3 PM: {100 * move / prev:+.2f}%"})
+            return
+        side = "CALL" if move > 0 else "PUT"
+        opt = "CE" if side == "CALL" else "PE"
+        exp, exp_day = self.eng._expiry(now)
+        strike = self.eng._strike(ltp, side, exp_day)
+        prem = self.eng._premium(strike, opt)
+        lot, sl_rs = self.cfg.lot, self.cfg.l30_sl
+        sl = tick_up(prem - sl_rs / lot) if prem else None
+        name = f"NIFTY {strike} {opt}"
+        word = "up" if side == "CALL" else "down"
+        self.n.send(
+            f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({lot} qty), 3 PM trade\n"
+            + (f"Buy at: ₹{prem:.2f}\nStop-loss: ₹{sl:.2f} (−₹{sl_rs:.0f})\n" if prem else
+               f"Buy at: market price\nStop-loss: buy price − ₹{sl_rs / lot:.2f} (−₹{sl_rs:.0f})\n")
+            + "Target: none. SELL at 3:15 PM sharp (Groww auto squares off at 3:20).\n"
+            f"In Groww: place the stop-loss SELL right after buying.\n"
+            f"Why: Nifty is {abs(100 * move / prev):.2f}% {word} from yesterday's close at 3:00 (late-day momentum).")
+        entry_time, entry_spot = now.strftime("%H:%M"), ltp
+        outcome, exit_prem, est = None, None, prem is None
+        while outcome is None:
+            self.sleep(20)
+            now = self.now()
+            spot = self._ltp() or entry_spot
+            cur = self.eng._premium(strike, opt) if prem else None
+            against = (entry_spot - spot) if side == "CALL" else (spot - entry_spot)
+            if (cur is not None and sl is not None and cur <= sl) or \
+                    (cur is None and against >= (sl_rs / lot) / self.cfg.delta_est):
+                outcome, exit_prem = "STOP", cur
+                self.n.send(f"🛑 SELL {name} now: stop-loss hit (≈ −₹{sl_rs:.0f}). Done for today.")
+            elif now.time() >= L30_EXIT:
+                outcome, exit_prem = "TIME", cur
+                if cur is not None and prem:
+                    gross_now = (cur - prem) * lot
+                    self.n.send(f"⏰ SELL {name} now: 3:15 PM exit (≈ ₹{cur:.2f}, {rupees(gross_now)}). Done for today.")
+                else:
+                    self.n.send(f"⏰ SELL {name} now: 3:15 PM exit. Check the P&L in Groww. Done for today.")
+            if outcome is None and cur is None:
+                est = True
+            last_spot = spot
+        if outcome == "STOP":
+            gross = -sl_rs
+        elif exit_prem is not None and prem:
+            gross = (exit_prem - prem) * lot
+        else:
+            move_for = (last_spot - entry_spot) if side == "CALL" else (entry_spot - last_spot)
+            gross = max(-sl_rs, move_for * self.cfg.delta_est * lot)
+            est = True
+        self._log(today, {"outcome": outcome, "side": side, "option": f"{exp} {strike} {opt}",
+                          "entry_time": entry_time, "entry_prem": "" if prem is None else f"{prem:.2f}",
+                          "exit_time": now.strftime("%H:%M"),
+                          "exit_prem": "" if exit_prem is None else f"{exit_prem:.2f}",
+                          "pnl_gross": round(gross), "pnl_net": round(gross - self.cfg.charges),
+                          "estimated": "yes" if est else "no", "note": f"3 PM: {100 * move / prev:+.2f}%"})
+        self.n.send(f"📋 3 PM paper trade, {now:%a %d %b}\nBUY {name}: {rupees(gross)}, about "
+                    f"{rupees(gross - self.cfg.charges)} after charges"
+                    + (" (estimated)" if est else "") + f"\n{self.eng._scorecard()}")
+
+
+def cmd_afternoon(cfg: Config) -> None:
+    if not cfg.l30:
+        log.info("3 PM rule is switched off (L30=0).")
+        return
+    src = YahooSource()
+    nse = NSEOptions() if cfg.use_nse else None
+    notifier = Notifier(cfg)
+    eng = Engine(cfg, notifier, nse, state_dir=HERE / "state", persist=False, results_path=HERE / "results.csv")
+    LastHalf(cfg, notifier, nse, eng, src).run()
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="Read-only Nifty 50 intraday alert bot (Telegram).")
     ap.add_argument("--config", default=str(HERE / "config.env"))
@@ -1859,6 +2040,7 @@ def main() -> None:
     ap.add_argument("--send", action="store_true", help="with --replay: also send replay alerts to Telegram")
     ap.add_argument("--until-close", action="store_true",
                     help="watch today only and exit by 2:50 PM (for GitHub Actions / cloud runs)")
+    ap.add_argument("--afternoon", action="store_true", help="run the 3 PM rule for today (2:55-3:15 PM)")
     args = ap.parse_args()
 
     setup_logging()
@@ -1869,6 +2051,8 @@ def main() -> None:
         cmd_test(cfg)
     elif args.replay:
         cmd_replay(cfg, args.replay, args.send)
+    elif args.afternoon:
+        cmd_afternoon(cfg)
     else:
         cmd_live(cfg, until_close=args.until_close)
 
