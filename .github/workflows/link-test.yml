@@ -1,0 +1,45 @@
+name: Telegram link test
+
+on:
+  workflow_dispatch:          # sends one sample alert so you can check the Groww link on your phone
+
+concurrency:
+  group: link-test            # separate from the live watcher, never blocks it
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Send a sample GET READY with the Groww link
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import nifty_watcher as nw
+          cfg = nw.load_config(Path("config.env"))
+          spot = None
+          try:
+              spot = nw.YahooSource().last_price()
+          except Exception:
+              pass
+          nse = nw.NSEOptions()
+          exp = None
+          try:
+              exp = nse.expiry()
+          except Exception:
+              pass
+          exp = exp or "22-Dec-2026"
+          strike = int(round((spot or 25600) / 50) * 50)
+          nw.Notifier(cfg).send(
+              "🧪 TEST (not a signal): this is how GET READY / BUY links will look.\n"
+              f"Tap the link to check it opens NIFTY {strike} CE ({nw.short_exp(exp)}) in the Groww app.\n"
+              + nw.groww_option(exp, strike, "CE"))
+          PY
