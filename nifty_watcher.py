@@ -92,14 +92,22 @@ DEFAULTS = {
     # ORB = the old opening-range breakout with +₹500/−₹500 (lost money every year in that backtest).
     "STRATEGY": "FIRST15",
     "F15_PCT": "0.3",               # first 15 minutes must move at least this % (0.3% ≈ 77 pts at 25,600)
-    "F15_SL_RUPEES": "750",         # stop-loss for FIRST15 trades (₹ on 1 lot)
-    "F15_TARGET_RUPEES": "750",     # target for FIRST15 trades; 0 = no target, hold to 2:45
+    "F15_SL_RUPEES": "1000",        # stop-loss for FIRST15 trades (₹ on 1 lot)
+    "F15_TARGET_RUPEES": "0",       # target for FIRST15 trades; 0 = no target, hold to 2:45
+    # (real option prices 2021-26: the ₹750/₹750 version lost money; no target did better in 2024-26 only)
     "F15_LAST_ENTRY": "09:40",      # don't enter later than this (the edge is measured at 9:30)
     # 3 PM rule (late-day momentum, Gao et al. 2018; Baltussen et al. 2021): at 3:00, if Nifty is at least
     # L30_PCT away from yesterday's close, buy that way; SL only; sell at 3:15 (Groww squares off at 3:20).
-    "L30": "1",
+    # Switched off: on real option prices (2021-26) it lost money once you buy a minute late.
+    "L30": "0",
     "L30_PCT": "0.8",
     "L30_SL_RUPEES": "500",
+    # 2 PM expiry rule (best option-buying rule on real option prices 2021-26): on EXPIRY DAY only, at 2:00 PM,
+    # if Nifty is at least X2PM_PCT away from today's open, buy 1-ITM that way; NO stop-loss; target
+    # X2PM_TARGET_RUPEES; sell at 3:00 PM if the target isn't hit.
+    "X2PM": "1",
+    "X2PM_PCT": "0.5",
+    "X2PM_TARGET_RUPEES": "1500",
 }
 
 
@@ -134,6 +142,9 @@ class Config:
     l30: bool = True
     l30_pct: float = 0.8
     l30_sl: float = 500.0
+    x2pm: bool = True
+    x2pm_pct: float = 0.5
+    x2pm_target: float = 1500.0
 
     @property
     def sl_pts(self) -> float:      # premium points that equal the rupee risk on 1 lot
@@ -186,6 +197,9 @@ def load_config(path: Path) -> Config:
         l30=values["L30"] not in ("0", "false", "False", "no"),
         l30_pct=float(values["L30_PCT"]),
         l30_sl=float(values["L30_SL_RUPEES"]),
+        x2pm=values["X2PM"] not in ("0", "false", "False", "no"),
+        x2pm_pct=float(values["X2PM_PCT"]),
+        x2pm_target=float(values["X2PM_TARGET_RUPEES"]),
     )
 
 
@@ -1511,8 +1525,9 @@ class Engine:
         verdict = "above" if rate >= 55 else "below"
         if self.cfg.strategy == "FIRST15":
             text = f"Scorecard: {len(trades)} trade(s) in {days} day(s) | {wins} win, {losses} loss | net {rupees(net)}"
-            for sess, label, bt_note in (("AM", "9:30 trades", "backtest: 2 in 3 win, avg about +₹130"),
-                                         ("PM", "3 PM trades", "backtest: 2 in 5 win, avg about +₹195")):
+            for sess, label, bt_note in (("AM", "9:30 trades", "real prices 2024-26: avg about +₹240, 2021-23 lost"),
+                                         ("PM", "3 PM trades", "real prices: lost money, switched off"),
+                                         ("X2", "2 PM expiry trades", "real prices 2021-26: 7 in 10 win, avg about +₹550")):
                 rs = [r for r in trades if (r.get("session") or "AM") == sess]
                 if rs:
                     n_net = sum(float(r["pnl_net"]) for r in rs)
@@ -1849,8 +1864,17 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
             return
     started_today: Optional[date] = None
     last_ok, gap_warned = time.time(), False
+    handed_over: Optional[date] = None
     while True:
         now = datetime.now(IST)
+        if (until_close and cfg.x2pm and handed_over != now.date() and now.weekday() < 5
+                and X2_HANDOVER <= now.time() < X2_READY):
+            handed_over = now.date()     # a 9:30 trade is still open: start the 2 PM run now, in parallel
+            try:
+                if eng._expiry(now)[1]:
+                    start_afternoon_run()
+            except Exception:  # noqa: BLE001
+                log.exception("Could not start the 2 PM run")
         if until_close:  # one-day mode for GitHub Actions: stop when there's nothing left to watch
             if now.weekday() >= 5:
                 log.info("Weekend: nothing to watch.")
@@ -1867,6 +1891,7 @@ def cmd_live(cfg: Config, until_close: bool = False) -> None:
                 if now.time() <= dtime(9, 40):
                     notifier.send(f"🟢 Nifty Watcher is on for {now:%a %d %b}. "
                                   + ("I check the first 15 minutes at 9:30 and alert you if there's a trade."
+                                     + (" On expiry day I also check at 2:00 PM." if cfg.x2pm else "")
                                      + (" The 3 PM check runs separately." if cfg.l30 else "")
                                      if cfg.strategy == "FIRST15" else
                                      "Opening range at 9:45, then I'll alert you if a setup forms."))
@@ -2046,15 +2071,200 @@ class LastHalf:
                     + (" (estimated)" if est else "") + f"\n{self.eng._scorecard()}")
 
 
+X2_HANDOVER = dtime(13, 30)   # if the morning run is still busy (open 9:30 trade), start the 2 PM run now
+X2_READY = dtime(13, 55)
+X2_ENTRY = dtime(14, 0)
+X2_LAST_ENTRY = dtime(14, 2)
+X2_EXIT = dtime(15, 0)
+
+
+def start_afternoon_run() -> bool:
+    """Start the separate afternoon GitHub run (2 PM rule). Only works inside GitHub Actions."""
+    token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
+    repo = os.environ.get("GITHUB_REPOSITORY")
+    if not token or not repo:
+        log.info("Not on GitHub Actions: not starting a separate afternoon run.")
+        return False
+    r = requests.post(f"https://api.github.com/repos/{repo}/actions/workflows/nifty-watcher.yml/dispatches",
+                      headers={"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"},
+                      json={"ref": "main", "inputs": {"mode": "afternoon"}}, timeout=20)
+    log.info("Started the 2 PM run: HTTP %s", r.status_code)
+    return r.status_code == 204
+
+
+class ExpiryTwoPM:
+    """2 PM expiry rule: on expiry day, at 2:00 PM, if Nifty is X2PM_PCT or more away from today's open, buy
+    1-ITM in that direction. No stop-loss (any stop of ₹1,000 or less broke it on real prices), target
+    X2PM_TARGET_RUPEES, sell at 3:00 PM. Paper alerts: real prices 2021-26 gave 92 trades, 71% wins,
+    avg about +₹550 after costs, worst −₹3,639."""
+
+    def __init__(self, cfg: Config, notifier: "Notifier", nse, eng: "Engine", src,
+                 now_fn=lambda: datetime.now(IST), sleep_fn=time.sleep):
+        self.cfg, self.n, self.nse, self.eng, self.src = cfg, notifier, nse, eng, src
+        self.now, self.sleep = now_fn, sleep_fn
+
+    def _ltp(self) -> Optional[float]:
+        try:
+            with time_limit(30):
+                return self.src.last_price()
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _open(self, today: date) -> Optional[float]:
+        n = None
+        try:
+            n = self.nse.index_open() if self.nse and hasattr(self.nse, "index_open") else None
+        except Exception:  # noqa: BLE001
+            n = None
+        y = None
+        try:
+            c5 = rows_on(self.src.candles_5m(self.now()), today)
+            y = float(c5["Open"].iloc[0]) if not c5.empty else None
+        except Exception:  # noqa: BLE001
+            y = None
+        if n and (y is None or abs(n / y - 1) < 0.01):
+            return n
+        return y or n
+
+    def _log(self, day: date, row: dict) -> None:
+        base = {k: "" for k in self.eng.FIELDS}
+        base.update({"date": day.isoformat(), "session": "X2", "brief": "-"})
+        base.update(row)
+        self.eng._append_day([base])
+
+    def run(self) -> None:
+        now = self.now()
+        today = now.date()
+        if now.weekday() >= 5 or now.time() > X2_LAST_ENTRY:
+            log.info("2 PM expiry rule: nothing to do now.")
+            return
+        if any(r.get("date") == today.isoformat() and r.get("session") == "X2" for r in self.eng._rows()):
+            log.info("2 PM expiry rule: already logged today.")
+            return
+        exp, exp_day = self.eng._expiry(now)
+        if not exp_day:
+            log.info("2 PM expiry rule: today is not expiry day (%s).", exp)
+            return
+        while self.now().time() < X2_READY:
+            self.sleep(min(600.0, max(5.0, (datetime.combine(today, X2_READY, IST) - self.now()).total_seconds())))
+        open_ = self._open(today)
+        if not open_:
+            log.info("2 PM expiry rule: no opening price (data problem).")
+            return
+        need = open_ * self.cfg.x2pm_pct / 100
+        warned = False
+        while self.now().time() < X2_ENTRY:          # 1:55-1:59: heads-up if a signal is likely
+            ltp = self._ltp()
+            if ltp and not warned and abs(ltp - open_) >= 0.75 * need:
+                side = "CALL" if ltp > open_ else "PUT"
+                opt = "CE" if side == "CALL" else "PE"
+                strike = self.eng._strike(ltp, side, True)
+                self.n.send(f"⚡ GET READY for 2:00 PM (expiry day): Nifty is {100 * (ltp / open_ - 1):+.2f}% vs "
+                            f"today's open (needs {self.cfg.x2pm_pct:g}%).\nIf it holds, I'll send BUY NIFTY {strike} "
+                            f"{opt} (expires today) at 2:00. Load it in Groww now. Don't buy yet.\n"
+                            f"{groww_option(exp, strike, opt)}")
+                warned = True
+            self.sleep(15)
+        ltp = None
+        while ltp is None and self.now().time() <= X2_LAST_ENTRY:
+            ltp = self._ltp()
+            if ltp is None:
+                self.sleep(10)
+        now = self.now()
+        if ltp is None:
+            log.info("2 PM expiry rule: no price at 2:00.")
+            return
+        move = ltp - open_
+        if abs(move) < need:
+            self.n.send(f"⏸ 2:00 PM (expiry day): Nifty is {100 * move / open_:+.2f}% vs today's open (needs "
+                        f"{self.cfg.x2pm_pct:g}% either way). No 2 PM trade today.")
+            self._log(today, {"outcome": "NO_TRADE", "note": f"2 PM expiry: {100 * move / open_:+.2f}%"})
+            return
+        side = "CALL" if move > 0 else "PUT"
+        opt = "CE" if side == "CALL" else "PE"
+        strike = self.eng._strike(ltp, side, True)
+        prem = self.eng._premium(strike, opt)
+        lot, tgt_rs = self.cfg.lot, self.cfg.x2pm_target
+        tgt = tick_up(prem + tgt_rs / lot) if prem else None
+        name = f"NIFTY {strike} {opt}"
+        word = "up" if side == "CALL" else "down"
+        self.n.send(
+            f"✅ BUY {name} (expires today), 1 lot ({lot} qty), 2 PM expiry trade\n"
+            "📝 PAPER: don't use real money on this rule yet.\n"
+            + (f"Buy at: ₹{prem:.2f}\nTarget: ₹{tgt:.2f} (+₹{tgt_rs:,.0f})\n" if prem else
+               f"Buy at: market price\nTarget: buy price + ₹{tgt_rs / lot:.2f} (+₹{tgt_rs:,.0f})\n")
+            + "Stop-loss: NONE (this rule only worked without one). A bad day can cost ₹3,000-4,000.\n"
+            "SELL at 3:00 PM if the target isn't hit.\n"
+            f"Why: expiry day, Nifty is {abs(100 * move / open_):.2f}% {word} from today's open at 2:00 PM.\n"
+            f"{groww_option(exp, strike, opt)}")
+        entry_time, entry_spot = now.strftime("%H:%M"), ltp
+        outcome, exit_prem, est, last_spot = None, None, prem is None, ltp
+        while outcome is None:
+            self.sleep(20)
+            now = self.now()
+            spot = self._ltp() or last_spot
+            cur = self.eng._premium(strike, opt) if prem else None
+            fav = (spot - entry_spot) if side == "CALL" else (entry_spot - spot)
+            if (cur is not None and tgt is not None and cur >= tgt) or \
+                    (cur is None and fav >= (tgt_rs / lot) / self.cfg.delta_est):
+                outcome, exit_prem = "TARGET", cur
+                self.n.send(f"🎯 SELL {name} now: target hit (≈ +₹{tgt_rs:,.0f}). Done for today.")
+            elif now.time() >= X2_EXIT:
+                outcome, exit_prem = "TIME", cur
+                if cur is not None and prem:
+                    self.n.send(f"⏰ SELL {name} now: 3:00 PM exit (≈ ₹{cur:.2f}, {rupees((cur - prem) * lot)}). "
+                                f"Done for today.")
+                else:
+                    self.n.send(f"⏰ SELL {name} now: 3:00 PM exit. Check the P&L in Groww. Done for today.")
+            if outcome is None and cur is None:
+                est = True
+            last_spot = spot
+        if outcome == "TARGET":
+            gross = tgt_rs
+        elif exit_prem is not None and prem:
+            gross = (exit_prem - prem) * lot
+        else:
+            move_for = (last_spot - entry_spot) if side == "CALL" else (entry_spot - last_spot)
+            gross = move_for * self.cfg.delta_est * lot
+            est = True
+        self._log(today, {"outcome": outcome, "side": side, "option": f"{exp} {strike} {opt}",
+                          "entry_time": entry_time, "entry_prem": "" if prem is None else f"{prem:.2f}",
+                          "exit_time": now.strftime("%H:%M"),
+                          "exit_prem": "" if exit_prem is None else f"{exit_prem:.2f}",
+                          "pnl_gross": round(gross), "pnl_net": round(gross - self.cfg.charges),
+                          "estimated": "yes" if est else "no", "note": f"2 PM expiry: {100 * move / open_:+.2f}%"})
+        self.n.send(f"📋 2 PM expiry paper trade, {now:%a %d %b}\nBUY {name}: {rupees(gross)}, about "
+                    f"{rupees(gross - self.cfg.charges)} after charges"
+                    + (" (estimated)" if est else "") + f"\n{self.eng._scorecard()}")
+
+
 def cmd_afternoon(cfg: Config) -> None:
-    if not cfg.l30:
-        log.info("3 PM rule is switched off (L30=0).")
+    if not cfg.l30 and not cfg.x2pm:
+        log.info("Afternoon rules are switched off (L30=0, X2PM=0).")
         return
     src = YahooSource()
     nse = NSEOptions() if cfg.use_nse else None
     notifier = Notifier(cfg)
     eng = Engine(cfg, notifier, nse, state_dir=HERE / "state", persist=False, results_path=HERE / "results.csv")
-    LastHalf(cfg, notifier, nse, eng, src).run()
+    if cfg.x2pm:
+        ExpiryTwoPM(cfg, notifier, nse, eng, src).run()
+    if cfg.l30:
+        LastHalf(cfg, notifier, nse, eng, src).run()
+
+
+def cmd_merge_results(cfg: Config, other: str) -> None:
+    """Add rows from another copy of results.csv that are missing here (by date + session). The morning and the
+    2 PM run can both finish a day; each merges its rows into the latest file before saving."""
+    eng = Engine(cfg, Notifier(cfg, dry=True), None, state_dir=Path(tempfile.mkdtemp()), persist=False,
+                 results_path=HERE / "results.csv")
+    with open(other, newline="", encoding="utf-8") as f:
+        mine = list(csv.DictReader(f))
+    groups: dict = {}
+    for r in mine:
+        groups.setdefault((r.get("date"), r.get("session") or "AM"), []).append(r)
+    for rows in groups.values():
+        eng._append_day(rows)
+    log.info("Merged %d session(s) from %s", len(groups), other)
 
 
 def main() -> None:
@@ -2066,7 +2276,9 @@ def main() -> None:
     ap.add_argument("--send", action="store_true", help="with --replay: also send replay alerts to Telegram")
     ap.add_argument("--until-close", action="store_true",
                     help="watch today only and exit by 2:50 PM (for GitHub Actions / cloud runs)")
-    ap.add_argument("--afternoon", action="store_true", help="run the 3 PM rule for today (2:55-3:15 PM)")
+    ap.add_argument("--afternoon", action="store_true",
+                    help="run today's afternoon rules (2 PM expiry rule; 3 PM rule if L30=1)")
+    ap.add_argument("--merge-results", metavar="CSV", help="merge rows from another results.csv into this one")
     args = ap.parse_args()
 
     setup_logging()
@@ -2079,6 +2291,8 @@ def main() -> None:
         cmd_replay(cfg, args.replay, args.send)
     elif args.afternoon:
         cmd_afternoon(cfg)
+    elif args.merge_results:
+        cmd_merge_results(cfg, args.merge_results)
     else:
         cmd_live(cfg, until_close=args.until_close)
 

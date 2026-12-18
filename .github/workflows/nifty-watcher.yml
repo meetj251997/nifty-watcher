@@ -6,17 +6,17 @@ on:
   workflow_dispatch:          # lets you run it by hand from the Actions tab
     inputs:
       mode:
-        description: "test = send a test message now, live = watch the morning now, afternoon = run the 3 PM rule today"
+        description: "test = send a test message now, live = watch the morning now, afternoon = run the 2 PM expiry rule today"
         type: choice
         options: [test, live, afternoon]
         default: test
 
 permissions:
   contents: write             # lets the job save results.csv (the paper-trade log)
-  actions: write              # lets the morning run start the 3 PM run
+  actions: write              # lets the morning run start the 2 PM run
 
 concurrency:
-  group: nifty-watcher        # never run two watchers at once
+  group: nifty-watcher-${{ github.event.inputs.mode }}   # one morning and one afternoon run may overlap
   cancel-in-progress: false
 
 jobs:
@@ -37,6 +37,7 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GH_TOKEN: ${{ github.token }}      # the morning run starts the 2 PM run at 1:30 if a trade is still open
         run: |
           if [ "${{ github.event.inputs.mode }}" = "test" ]; then
             python nifty_watcher.py --test
@@ -51,22 +52,30 @@ jobs:
           if [ -n "$(git status --porcelain results.csv shadows.csv)" ]; then
             git config user.name "nifty-watcher-bot"
             git config user.email "nifty-watcher-bot@users.noreply.github.com"
-            git add results.csv shadows.csv 2>/dev/null || git add results.csv
-            git commit -m "Paper trade result $(TZ=Asia/Kolkata date +%F)"
-            git pull --rebase origin main
-            git push origin HEAD:main
+            cp results.csv /tmp/mine.csv
+            if [ -n "$(git status --porcelain shadows.csv)" ]; then cp shadows.csv /tmp/shadows.csv; fi
+            for i in 1 2 3; do               # the other run may have saved meanwhile: merge, don't overwrite
+              git fetch -q origin main && git reset -q --hard origin/main
+              python nifty_watcher.py --merge-results /tmp/mine.csv
+              if [ -f /tmp/shadows.csv ]; then cp /tmp/shadows.csv shadows.csv; fi
+              git add results.csv shadows.csv 2>/dev/null || git add results.csv
+              if git diff --cached --quiet; then break; fi
+              git commit -q -m "Paper trade result $(TZ=Asia/Kolkata date +%F)"
+              if git push -q origin HEAD:main; then break; fi
+            done
           fi
-      - name: Start the 3 PM run
+      - name: Start the 2 PM run
         # A GitHub job can run at most 6 hours, so the morning run hands over to a separate afternoon run.
-        # It waits in the queue until this job ends, then sleeps until 2:55 PM.
+        # It checks whether today is expiry day and, if so, watches 1:55-3:00 PM. (If a 9:30 trade is still
+        # open at 1:30, the morning run starts it itself, so this step only runs when the morning ends earlier.)
         if: always() && github.event.inputs.mode == 'live'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           now=$(TZ=Asia/Kolkata date +%H%M)
           dow=$(TZ=Asia/Kolkata date +%u)
-          if [ "$dow" -le 5 ] && [ "$now" -ge 0925 ] && [ "$now" -lt 1455 ]; then
+          if [ "$dow" -le 5 ] && [ "$now" -ge 0925 ] && [ "$now" -lt 1350 ]; then
             gh workflow run nifty-watcher.yml --ref main -f mode=afternoon -R "${{ github.repository }}"
           else
-            echo "Not starting the 3 PM run (day $dow, time $now)."
+            echo "Not starting the 2 PM run (day $dow, time $now)."
           fi
