@@ -117,3 +117,21 @@ filters). Selection fixed in advance: positive in 2021-22 AND 2023-24, t >= 2.5,
   any stop of ₹1,000 kills it (needs no stop; single losses ₹3-5k); 2 minutes late -> 2025-26 only ₹103/trade;
   only 10 trades in the Tuesday-expiry era; 2025-26 t-stat ~1.2 (not significant alone).
 - Verdict: weak, fragile, not fit for real money. At most a paper-only watch.
+
+## Option SELLING on real prices (18 Dec 2026)
+
+sell_grid.py (runner): short straddles/strangles with per-leg stops (15-50% or none), optional stop-to-cost,
+optional ±400 wings, 9 entry times, 3 exits; plus selling one option on a direction signal. 18,540 rules.
+Costs ₹90 per leg. Stops trigger on bar highs (SL-M) and fill at the stop or a worse gap open.
+Base rate: 36.8% of rules positive over 2021-24. Survivors (t >= 2.5, stable neighbours): 179; 92% of them were
+positive in the untouched 2025-26 (base rate 41.6%) -> real out-of-sample evidence.
+
+Best: EXPIRY DAY 9:20 short ATM straddle (the public "9:20 straddle"), 40% stop on each leg, when one leg stops
+move the other leg's stop to its entry price, exit 15:10.
+- 260 expiry days May 2021 - May 2026: avg ₹875/day after costs, win 60%, worst day ₹-4,058, worst drop ₹-10,769,
+  ₹3,667/month average (median month ₹2,750), 77% of months positive, worst month ₹-4,787.
+- 2021-22 ₹862, 2023-24 ₹855, 2025-26 ₹916 per day. Tuesday-expiry era (38 days): ₹723.
+- Neighbours: stops 30-50% all positive; 9:16 entry ₹605; 9:30 entry only ₹234 (be on time); strangle ±100 ₹363.
+- Same rule on NON-expiry days: ₹-11/day (no edge). The edge is expiry-day time decay.
+- With ±400 hedge wings (lower margin): ₹449/day, ₹1,876/month, worst day ₹-5,028, drop ₹-15,870.
+- Needs margin: naked ~₹1.1-1.4 lakh per lot plus the expiry-day 2% ELM; hedged much less (check Groww).
