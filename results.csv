@@ -6,3 +6,4 @@ date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gro
 2026-12-15,SKIP,,,,,,,,,,,,,expiry day without a clear direction,,
 2026-12-16,STOP,PUT,22-Dec-2026 25800 PE,BOTH,09:50,210.85,09:52,202.15,-500,-550,no,,,,-750.0,-1000.0
 2026-12-17,SKIP,,,,,,,,,,,,,signals conflict (3 up vs 3 down),,
+2026-12-18,TARGET,PUT,22-Dec-2026 25650 PE,-,09:30,168.10,09:37,182.80,750,700,no,,MEDIUM,first 15 min -119 pts,,
