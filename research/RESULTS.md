@@ -48,3 +48,16 @@ Past results don't guarantee future ones.
 With the ₹750 target: 2-month periods profitable 67% of the time, 3-month 72%, 6-month 79%, 12-month 91%.
 No version out of ~25,600 was profitable in every month; the best reached about 65% of months.
 17 Oct – 17 Dec 2026 (9 trades): −₹4,560 with the ₹750 target.
+
+## Risk rating in the BUY message (FIRST15, ₹750 / ₹750)
+
+Tested: expiry day, size of the first move, gap direction, big gaps, day of week, CALL vs PUT, market volatility.
+Only market volatility (20-day realised volatility of Nifty) gave the same answer in 2017-21 and 2022-26:
+
+| Volatility | Rating | Trades | Wins | Avg per trade (2017-21 / 2022-26) |
+|---|---|---|---|---|
+| under 12% | 🟢 LOW | 145 | 71% | +₹226 (+184 / +258) |
+| 12-18% | 🟡 MEDIUM | 153 | 63% | +₹111 (+148 / +68) |
+| 18% and above | 🔴 HIGH | 128 | 59% | +₹39 (+64 / 0) |
+
+Skipping HIGH days: average per trade +₹128 → +₹167, worst drop −₹7,560 → −₹6,720.

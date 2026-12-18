@@ -43,6 +43,7 @@ from pathlib import Path
 from typing import Callable, Optional
 from zoneinfo import ZoneInfo
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -726,6 +727,8 @@ class Engine:
         self.bias = bias
         self.st: Optional[DayState] = None
         self.vol_samples: list[tuple[datetime, float]] = []  # (time, cumulative option volume today)
+        self.rv_source = self._rv20_yahoo   # 20-day realised volatility (tests can replace it)
+        self._rv_cache: tuple = (None, None)
 
     def _bias(self, now: datetime, c5: pd.DataFrame) -> dict:
         """Today's allowed direction: the bot's market check combined with Claude's brief (if any)."""
@@ -1011,6 +1014,33 @@ class Engine:
                                 call_ok if side == "CALL" else put_ok, vix_last, vix_chg, last_idx, bias)
         self.save()
 
+    # ---------- FIRST15 risk: market volatility was the only factor that held up in the 2017-2026 backtest
+    @staticmethod
+    def _rv20_yahoo(today: date) -> Optional[float]:
+        import yfinance as yf
+        df = yf.Ticker(YahooSource.NIFTY).history(period="3mo", interval="1d", auto_adjust=False, timeout=15)
+        c = df["Close"].dropna()
+        c = c[[i.date() < today for i in c.index]]
+        if len(c) < 21:
+            return None
+        r = np.log(c / c.shift(1)).dropna().tail(20)
+        return float(r.std() * np.sqrt(252))
+
+    def _rv20(self, today: date) -> Optional[float]:
+        if self._rv_cache[0] != today:
+            try:
+                v = self.rv_source(today)
+            except Exception:  # noqa: BLE001
+                v = None
+            self._rv_cache = (today, v)
+        return self._rv_cache[1]
+
+    F15_RISK = {  # backtest 2017-2026, ₹750 target / ₹750 SL, by 20-day volatility
+        "LOW": ("🟢 LOW", "71% wins, avg +₹226 a trade"),
+        "MEDIUM": ("🟡 MEDIUM", "63% wins, avg +₹111 a trade"),
+        "HIGH": ("🔴 HIGH", "59% wins, about breakeven after costs. Consider skipping"),
+    }
+
     # ---------- FIRST15: follow a strong first 15 minutes (9:15-9:30), SL only, exit 2:45
     def _step_first15(self, st, now, today, ema, ltp, last_idx, last_close) -> None:
         if st.done:
@@ -1057,6 +1087,8 @@ class Engine:
         opt = "CE" if side == "CALL" else "PE"
         strike = self._strike(ltp, side, exp_day)
         prem = self._premium(strike, opt)
+        rv = self._rv20(now.date())
+        level = None if rv is None else ("LOW" if rv < 0.12 else "MEDIUM" if rv < 0.18 else "HIGH")
         sl_rs, tgt_rs = self.cfg.f15_sl, self.cfg.f15_target
         sl = tick_up(prem - sl_rs / self.cfg.lot) if prem else None
         tgt = tick_up(prem + tgt_rs / self.cfg.lot) if (prem and tgt_rs) else None
@@ -1066,7 +1098,8 @@ class Engine:
             "entry_spot": ltp, "entry_prem": prem, "sl_prem": sl, "tgt_prem": tgt, "no_target": not tgt_rs,
             "sl_rs": sl_rs, "tgt_rs": tgt_rs, "mode": "F15", "window": "F15",
             "candle": last_idx.isoformat(), "entry_time": now.strftime("%H:%M"),
-            "brief": "-", "vol_ratio": None, "risk": "", "variants": {}, "note": f"first 15 min {move:+.0f} pts",
+            "brief": "-", "vol_ratio": None, "risk": level or "", "variants": {},
+            "note": f"first 15 min {move:+.0f} pts",
         }
         name = f"NIFTY {strike} {opt}"
         if prem:
@@ -1080,9 +1113,15 @@ class Engine:
         groww = (f"In Groww: set Safe Exit right after buying (+₹{tgt_rs:.0f} / −₹{sl_rs:.0f}). Exit by 2:45 PM."
                  if tgt_rs else "In Groww: place a stop-loss SELL right after buying. Exit by 2:45 PM.")
         word = "up" if side == "CALL" else "down"
+        if level:
+            icon, past = self.F15_RISK[level]
+            risk_line = f"Risk: {icon} (market volatility {rv * 100:.0f}%). Past results at this level: {past}.\n"
+        else:
+            risk_line = "Risk: not available today (no volatility data).\n"
         self.n.send(
             f"✅ BUY {name} ({short_exp(exp)}), 1 lot ({self.cfg.lot} qty)\n"
             f"{prices}"
+            f"{risk_line}"
             f"{groww}\n"
             f"Why: Nifty moved {abs(move):.0f} pts {word} in the first 15 minutes and the trend agrees."
         )
