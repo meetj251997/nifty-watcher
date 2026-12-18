@@ -1,0 +1,42 @@
+name: Real option price replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "Data sources: A (2021-2026), B (Oct 2024-2026), AB = both"
+        type: string
+        default: "AB"
+
+permissions:
+  contents: write             # saves per-trade results in research/real/out/ (no raw prices)
+
+concurrency:
+  group: real-data
+  cancel-in-progress: false
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pandas numpy pyarrow huggingface_hub
+      - name: Replay candidates on real option prices
+        env:
+          HF_HUB_DISABLE_PROGRESS_BARS: "1"
+        run: python research/real/real_replay.py "${{ github.event.inputs.which }}"
+      - name: Save results
+        if: always()
+        run: |
+          git config user.name "nifty-watcher-bot"
+          git config user.email "nifty-watcher-bot@users.noreply.github.com"
+          git add research/real/out
+          if ! git diff --cached --quiet; then
+            git commit -m "Real option replay results (${{ github.event.inputs.which }})"
+            git pull --rebase origin main
+            git push origin HEAD:main
+          fi
