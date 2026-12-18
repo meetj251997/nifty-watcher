@@ -74,3 +74,27 @@ Skipping HIGH days: average per trade +₹128 → +₹167, worst drop −₹7,56
   20-point stop, 3:00 to 3:25: +5.0 points per trade, t = 5.1.
 - 9:30 rule + 3 PM rule: about 9.5 trades a month, 50% wins, +₹1,611 a month, 68% of months positive,
   positive in all 10 years (2026: +₹15,471), worst drop −₹11,968.
+
+## Real option prices check (18 Dec 2026)
+
+Replayed every live-rule signal on REAL 1-minute Nifty option prices instead of the Black-Scholes model.
+Sources: thetrademarkk/india-index-options-1m (May 2021 - Jul 2026) and, as an independent check,
+rissin/nse-options-intraday (Oct 2024 - Jul 2026). Per-trade prices agreed (correlation 0.975).
+Scripts: research/real/ (make_candidates.py, real_replay.py run by the "Real option price replay" workflow,
+real_analyze.py). Only per-trade results are saved (research/real/out/), never raw prices.
+
+Same trades, 1 lot, after ₹90 costs, May 2021 - Jul 2026:
+
+| Rule | Model ₹/month | Real, bought at 9:30:00 / 3:00:00 exactly | Real, bought 1 minute later |
+|---|---|---|---|
+| 9:30 rule (SL 750, target 750) | +518 | +89 (win 58%, drop -9,000) | -413 |
+| 3 PM rule (SL 500, sell 3:15) | +877 | +50 (win 31%, drop -14,585) | -314 |
+
+- The model overstated profit by ₹130-210 per trade. Real option prices are jumpier than the model, so stops
+  are hit far more often (3 PM rule: 65% of trades stopped out inside 15 minutes).
+- 3 PM rule: from 2021 Nifty moved our way only ~1 point on average between 3:00 and 3:15, and the option
+  lost ~0.9 points on average even with no stop. The late-day effect is weak on Nifty in this period.
+- Report ideas tested on real prices (volatility-scaled trigger, active-morning filter, expiry-day split,
+  3:10 persistence entry, other SL/target/exit times, ATM instead of 1-ITM): none was positive in both
+  2021-23 and 2024-26 with a realistic (1-minute) entry.
+- Verdict: no dependable edge for either rule. Do not trade them with real money; paper alerts only.
