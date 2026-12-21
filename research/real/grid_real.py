@@ -27,10 +27,12 @@ NK = 25                      # strikes ATM0-600 .. ATM0+600
 HALF = NK // 2
 E_LIST = [15, 30, 45, 75, 105, 165, 225, 285, 345]          # 9:30 9:45 10:00 10:30 11:00 12:00 13:00 14:00 15:00
 X_LIST = ["+30", "+60", 330, 360]                           # exit: 30/60 min later, 14:45, 15:15
-BUY_SL = [500, 1000, 0]
-BUY_TG = [0, 750, 1500]
+import os as _os
+BUY_SL = [int(x) for x in _os.environ.get("GRID_SL", "500,1000,0").split(",")]
+BUY_TG = [int(x) for x in _os.environ.get("GRID_TG", "0,750,1500").split(",")]
+SP_TG_ENV = _os.environ.get("GRID_SP_TG")
 SP_SL = [500, 0]
-SP_TG = [0, 750, 1500]
+SP_TG = [int(x) for x in SP_TG_ENV.split(",")] if SP_TG_ENV else [0, 750, 1500]
 FLY_E = [15, 45, 105, 165, 225, 285]
 FLY_W = [200, 300]
 FLY_X = [330, 360]
@@ -203,7 +205,7 @@ def main():
                     if j0 is not None:
                         FLYCR[i, fi, wi] = val[j0]
         log(f"{n_e + 1}/{len(by_exp)} {e} days {len(dlist)} t={time.time() - t0:.0f}s")
-    np.savez_compressed(OUT / "grid.npz", days=np.array(days), E=np.array(E_LIST), X=np.array([str(x) for x in X_LIST]),
+    np.savez_compressed(OUT / _os.environ.get("GRID_OUT", "grid.npz"), days=np.array(days), E=np.array(E_LIST), X=np.array([str(x) for x in X_LIST]),
                         BUY_SL=BUY_SL, BUY_TG=BUY_TG, SP_SL=SP_SL, SP_TG=SP_TG, FLY_E=FLY_E, FLY_W=FLY_W,
                         FLY_X=FLY_X, FLY_SL=FLY_SL, FLY_TG=FLY_TG, BUY=BUY, SPR=SPR, FLY=FLY, FLYCR=FLYCR, BUYP0=BUYP0)
     log("grid saved", D, "days", f"{time.time() - t0:.0f}s",

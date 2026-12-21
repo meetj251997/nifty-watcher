@@ -35,6 +35,8 @@ jobs:
         run: |
           if [ "${{ github.event.inputs.job }}" = "grid" ]; then
             python research/real/grid_real.py
+          elif [ "${{ github.event.inputs.job }}" = "small" ]; then
+            GRID_TG=300,500 GRID_SL=300,500,750,1000,0 GRID_SP_TG=300,500 GRID_OUT=grid_small.npz python research/real/grid_real.py
           elif [ "${{ github.event.inputs.job }}" = "sell" ]; then
             python research/real/sell_grid.py
           elif [ "${{ github.event.inputs.job }}" = "expiry" ]; then
