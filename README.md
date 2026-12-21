@@ -11,6 +11,10 @@ paying ~₹90 a trade. The earlier backtests used estimated option prices and we
 - **9:30 rule (FIRST15), no-target version:** at 9:30, if Nifty moved at least **0.3%** in the first 15 minutes and
   the 5-min close agrees with the 20-EMA, buy 1-ITM that way. **Stop-loss ₹1,000, no target, sell at 2:45 PM.**
   Real prices: lost in 2021-23, about +₹240 a trade in 2024-26. Kept as a paper watch, not proven.
+  **CALL signals only (since 21 Dec, `F15_SIDES=CALL`):** after a PUT trade was stopped out in 3 minutes on 21 Dec,
+  the real-price history showed PUT signals lost money (−₹448 a trade in 2021-23, +₹10 in 2024-26, negative at
+  every threshold and stop tested) while CALL signals made money in both halves (+₹365, +₹599). CALL-only: about
+  1.2 trades a month, average about +₹490, worst drop about −₹8,800. `F15_SIDES=BOTH` restores PUTs.
   (The old ₹750/₹750 version lost money on real prices: `F15_SL_RUPEES=750 F15_TARGET_RUPEES=750` to restore.)
 - **2 PM expiry rule (new):** on **expiry day only** (Tuesdays), at 2:00 PM, if Nifty is at least **0.5%** away from
   today's open, buy 1-ITM that way. **No stop-loss, target ₹1,500, sell at 3:00 PM.** ⚡ GET READY at 1:55.

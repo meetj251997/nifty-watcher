@@ -96,6 +96,9 @@ DEFAULTS = {
     "F15_TARGET_RUPEES": "0",       # target for FIRST15 trades; 0 = no target, hold to 2:45
     # (real option prices 2021-26: the ₹750/₹750 version lost money; no target did better in 2024-26 only)
     "F15_LAST_ENTRY": "09:40",      # don't enter later than this (the edge is measured at 9:30)
+    # Which 9:30 signals to trade. On real option prices 2021-26, PUT signals lost money in both halves
+    # (−₹448 then +₹10 a trade) while CALL signals made money in both (+₹365 then +₹599). BOTH / CALL / PUT.
+    "F15_SIDES": "CALL",
     # 3 PM rule (late-day momentum, Gao et al. 2018; Baltussen et al. 2021): at 3:00, if Nifty is at least
     # L30_PCT away from yesterday's close, buy that way; SL only; sell at 3:15 (Groww squares off at 3:20).
     # Switched off: on real option prices (2021-26) it lost money once you buy a minute late.
@@ -139,6 +142,7 @@ class Config:
     f15_sl: float = 750.0
     f15_target: float = 750.0
     f15_last_entry: str = "09:40"
+    f15_sides: str = "CALL"
     l30: bool = True
     l30_pct: float = 0.8
     l30_sl: float = 500.0
@@ -194,6 +198,7 @@ def load_config(path: Path) -> Config:
         f15_sl=float(values["F15_SL_RUPEES"]),
         f15_target=float(values["F15_TARGET_RUPEES"]),
         f15_last_entry=values["F15_LAST_ENTRY"],
+        f15_sides=values["F15_SIDES"].upper(),
         l30=values["L30"] not in ("0", "false", "False", "no"),
         l30_pct=float(values["L30_PCT"]),
         l30_sl=float(values["L30_SL_RUPEES"]),
@@ -1113,6 +1118,8 @@ class Engine:
         last_c, last_e = float(today["Close"].iloc[-1]), float(ema.loc[today.index[-1]])
         if (side == "CALL" and last_c <= last_e) or (side == "PUT" and last_c >= last_e):
             return   # the trend line disagrees, so 9:30 would be "no trade" anyway
+        if self.cfg.f15_sides in ("CALL", "PUT") and side != self.cfg.f15_sides:
+            return   # this direction is switched off, so 9:30 would be "no trade" anyway
         opt = "CE" if side == "CALL" else "PE"
         exp, exp_day = self._expiry(now)
         strike = self._strike(ltp, side, exp_day)
@@ -1162,6 +1169,12 @@ class Engine:
             self.once("F15_TREND", f"🚫 9:30: first 15 minutes {move:+.0f} pts, but Nifty is still {where} its "
                                    f"20-EMA ({e:,.0f}). Trend doesn't agree. No trade today.")
             self._finish_day(st, now, "NO_TRADE", f"first 15 min {move:+.0f} pts, trend disagrees")
+            return
+        if self.cfg.f15_sides in ("CALL", "PUT") and side != self.cfg.f15_sides:
+            self.once("F15_SIDE", f"⏸ 9:30: Nifty moved {move:+.0f} pts in the first 15 minutes, a {side} signal. "
+                                  f"{side} trades at 9:30 lost money on real option prices (2021-26), so the bot "
+                                  f"skips them. No trade today.")
+            self._finish_day(st, now, "NO_TRADE", f"first 15 min {move:+.0f} pts, {side} skipped")
             return
         if now.time() > last_entry:
             self.once("F15_LATE", f"⏰ The {side} signal came too late (after {self.cfg.f15_last_entry}). "

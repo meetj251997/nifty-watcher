@@ -135,3 +135,15 @@ move the other leg's stop to its entry price, exit 15:10.
 - Same rule on NON-expiry days: ₹-11/day (no edge). The edge is expiry-day time decay.
 - With ±400 hedge wings (lower margin): ₹449/day, ₹1,876/month, worst day ₹-5,028, drop ₹-15,870.
 - Needs margin: naked ~₹1.1-1.4 lakh per lot plus the expiry-day 2% ELM; hedged much less (check Groww).
+
+## 21 Dec 2026: 9:30 PUT trade stopped out in 3 minutes -> PUT signals switched off
+
+Live paper trade: BUY 25650 PE at ₹121.60 (first 15 min −122 pts), stop hit at 9:33 (−₹1,000).
+Real-price history of the 9:30 rule (SL ₹1,000, no target, bought 1 minute late, May 2021 - Jul 2026):
+- 24% of trades stop out within 5 minutes, like today; that alone is normal for the rule.
+- Direction is the split that holds: CALL 73 trades, avg +₹490 (2021-23 +₹365, 2024-26 +₹599, worst drop −₹8,802);
+  PUT 125 trades, avg −₹232 (2021-23 −₹448, 2024-26 +₹10, drop −₹35,270). PUTs were negative at thresholds 0.2/0.3/0.4%,
+  with or without the EMA filter, and with every stop/target tested; CALLs positive in each no-target variant.
+- Other splits (risk level, gap, weekday, days to expiry, move size) flip sign between the halves: not used.
+- Caveat: 2021-26 was a rising market; CALL-only could suffer in a long bear market. The 2 PM expiry rule is fine
+  both ways (CALL +₹637, PUT +₹501 a trade), so it keeps both directions.
