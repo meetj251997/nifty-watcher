@@ -147,3 +147,11 @@ Real-price history of the 9:30 rule (SL ₹1,000, no target, bought 1 minute lat
 - Other splits (risk level, gap, weekday, days to expiry, move size) flip sign between the halves: not used.
 - Caveat: 2021-26 was a rising market; CALL-only could suffer in a long bear market. The 2 PM expiry rule is fine
   both ways (CALL +₹637, PUT +₹501 a trade), so it keeps both directions.
+
+## 21 Dec 2026: small ₹300-target trades on real prices
+
+grid_real.py with GRID_TG=300,500 and stops 300/500/750/1000/none (53,080 rules, 1-minute-late entry, ₹90 costs).
+- Only 1.3% of rules were positive over 2021-24 (6% in 2025-26). ₹300 targets win often (up to ~76%) but charges take
+  a third of each win, so break-even needs 65% (stop ₹300) to 84% (stop ₹1,000) wins. Following a 0.3% move at
+  9:30/10:00/11:00/13:00 with a ₹300 target lost ₹96-143 a trade in every version.
+- The only survivors were again the expiry-day 2 PM rule, which does better with its ₹1,500 target.
