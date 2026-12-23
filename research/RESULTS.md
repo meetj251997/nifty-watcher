@@ -155,3 +155,12 @@ grid_real.py with GRID_TG=300,500 and stops 300/500/750/1000/none (53,080 rules,
   a third of each win, so break-even needs 65% (stop ₹300) to 84% (stop ₹1,000) wins. Following a 0.3% move at
   9:30/10:00/11:00/13:00 with a ₹300 target lost ₹96-143 a trade in every version.
 - The only survivors were again the expiry-day 2 PM rule, which does better with its ₹1,500 target.
+
+## 23 Dec 2026: the Nifty expiry-day rules, unchanged, on SENSEX expiry days (out-of-sample index)
+
+sensex_expiry.py: real 1-minute SENSEX option prices, 144 expiry days Aug 2023 - May 2026, lot 20, 100-pt strikes.
+- 2 PM rule (14:00, >= 0.5%, no stop, target ₹1,500, +60 min): 48 trades, 62% wins, avg +₹135 after ₹90 costs
+  (to 2024 ₹119, 2025-26 ₹152); 2 minutes late +₹50; worst ₹-4,779. Same sign as Nifty but far thinner -> not traded.
+- 9:20 straddle (40% stop per leg, stop-to-cost, exit 15:10): avg +₹498 a day after ₹180 costs, 49% wins
+  (to 2024 ₹629, 2025-26 ₹366), worst ₹-4,407, drop ₹-15,029. Confirms the straddle pattern on a second index.
+  Still needs straddle margin (about ₹1.5 lakh), so it stays a "later" rule.
