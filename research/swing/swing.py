@@ -1,5 +1,5 @@
 """Swing-trading test, Rs 15,000 cash, no margin. Daily Yahoo prices (split/dividend adjusted).
-Signal at close t -> trade at open t+1. Fixed slots (15000/K), no compounding. Groww-style delivery costs.
+Signal at close t -> trade at open t+1. Fixed slots (15000/K), compounding. Groww-style delivery costs.
 Choose on 2010-18 AND 2019-22; 2023-26 is reported only after selection.
 Caveat: stock list is today's large caps (survivorship bias), so stock rules are compared with holding the SAME
 stocks equally weighted, not only with the Nifty ETF. ETFs do not have that bias."""
@@ -22,42 +22,52 @@ def side_cost(v, sell):
 
 def load():
     import yfinance as yf
-    d = yf.download([x + ".NS" for x in ETF + STK], start="2008-06-01", auto_adjust=True, progress=False, group_by="column")
+    d = yf.download([x + ".NS" for x in ETF + STK], start="2008-06-01", auto_adjust=True, progress=False, group_by="column", threads=False)
     f = lambda k: d[k].rename(columns=lambda c: c[:-3])
     O, H, L, C = (f(k) for k in ("Open", "High", "Low", "Close"))
     good = C[["RELIANCE", "INFY", "ITC", "SBIN"]].notna().sum(axis=1) >= 3
     O, H, L, C = (x[good] for x in (O, H, L, C))
+    O, H, L, C = (x.where(x > 0) for x in (O, H, L, C))
     # blank out obvious bad ticks: >45% one-day moves
     bad = C.pct_change(fill_method=None).abs() > 0.45
     print("rows", len(C), C.index[0].date(), C.index[-1].date(), "suspicious jumps", {k: int(v) for k, v in bad.sum().items() if v})
     print("missing entirely", [c for c in ETF + STK if c not in C or C[c].notna().sum() < 500])
     return O, H, L, C, bad
 
-def sim(O, H, L, C, bad, entry, exit_, rank, K, stop, maxhold):
-    T, N = C.shape; slot = CAP / K; pos = {}; daily = np.zeros(T); tr = []
+def sim(O, H, L, C, bad, entry, exit_, rank, K, stop, maxhold, t_from, t_to):
+    """Fresh start in each period. Compounding: slot = equity/K. Cost % is that of a Rs 15,000 account.
+    Returns daily returns and trades as Rs on a 15000/K slot."""
+    slot0 = CAP / K; cb = side_cost(slot0, False) / slot0; cs = side_cost(slot0, True) / slot0
+    cash, pos, prev, daily, tr = 1.0, {}, 1.0, [], []       # pos[j] = [units, entry price, day, last price]
     def close(j, px, t):
-        q, p0, t0, cb = pos.pop(j); v = q * px; cs = side_cost(v, True)
-        daily[t] += v - q * last[j] - cs; tr.append((t0, t, v - q * p0 - cb - cs))
-    last = np.zeros(N); lastC = np.full(N, np.nan)
-    for t in range(1, T):
+        nonlocal cash
+        u, p0, t0, _ = pos.pop(j); cash += u * px * (1 - cs); tr.append((px * (1 - cs) / (p0 * (1 + cb)) - 1) * slot0)
+    for t in range(max(t_from, 1), t_to):
         for j in list(pos):
-            if bad[t, j] or not np.isfinite(O[t, j]): continue
-            q, p0, t0, cb = pos[j]
-            if exit_[t - 1, j] or t - t0 >= maxhold: close(j, O[t, j], t)
+            if bad[t, j]:                                     # bad tick/demerger: rescale so it has no P&L
+                if np.isfinite(C[t, j]):
+                    f = pos[j][3] / C[t, j]; pos[j][0] *= f; pos[j][1] /= f; pos[j][3] = C[t, j]
+                continue
+            if np.isfinite(O[t, j]) and (exit_[t - 1, j] or t - pos[j][2] >= maxhold): close(j, O[t, j], t)
         free = K - len(pos)
         if free > 0:
+            eq = cash + sum(p[0] * p[3] for p in pos.values())
             c = [j for j in np.flatnonzero(entry[t - 1]) if j not in pos and np.isfinite(O[t, j]) and np.isfinite(C[t, j]) and not bad[t, j]]
             c.sort(key=lambda j: -rank[t - 1, j])
             for j in c[:free]:
-                q = slot / O[t, j]; cb = side_cost(slot, False)
-                pos[j] = (q, O[t, j], t, cb); last[j] = O[t, j]; daily[t] -= cb
+                a = min(eq / K, cash)
+                if a <= 0: break
+                cash -= a; pos[j] = [a / (1 + cb) / O[t, j], O[t, j], t, O[t, j]]
         for j in list(pos):
-            q, p0, t0, cb = pos[j]
-            if not np.isfinite(C[t, j]): continue
-            if stop and L[t, j] <= p0 * (1 - stop):
-                close(j, min(p0 * (1 - stop), O[t, j]) if t > t0 else p0 * (1 - stop), t); continue
-            daily[t] += q * (C[t, j] - last[j]); last[j] = C[t, j]
-    return daily, tr
+            if bad[t, j] or not np.isfinite(C[t, j]): continue
+            sl = pos[j][1] * (1 - stop)
+            if stop and np.isfinite(L[t, j]) and L[t, j] <= sl:
+                close(j, min(sl, O[t, j]) if np.isfinite(O[t, j]) else sl, t); continue
+            pos[j][3] = C[t, j]
+        eq = cash + sum(p[0] * p[3] for p in pos.values())
+        daily.append(eq / prev - 1); prev = eq
+    return np.array(daily), tr
+
 
 def main():
     OUT.mkdir(exist_ok=True)
@@ -97,21 +107,26 @@ def main():
             for name, e, x, rk, hold in tests:
                 for filt in (0, 1):
                     for stop in (0, 0.05, 0.10):
-                        d, tr = sim(Ox.values, Hx.values, Lx.values, Cx.values, bx.values, e & mkt if filt else e, x, rk, K, stop, hold)
                         row = dict(uni=uni, K=K, rule=name, mkt=filt, stop=stop)
                         for k, m in per.items():
-                            dd = d[m]; eq = np.r_[0, dd.cumsum()]; ii = np.flatnonzero(m)
-                            tt = [p for a, b, p in tr if ii[0] <= a <= ii[-1]]
-                            mon = pd.Series(dd, index=idx[m]).groupby(idx[m].strftime("%Y-%m")).sum()
-                            row.update({f"rs{k}": mon.mean(), f"pos{k}": 100*(mon > 0).mean(), f"dd{k}": (eq - np.maximum.accumulate(eq)).min(),
+                            ii = np.flatnonzero(m)
+                            d, tt = sim(Ox.values, Hx.values, Lx.values, Cx.values, bx.values, e & mkt if filt else e, x, rk, K, stop, hold, ii[0], ii[-1] + 1)
+                            assert np.isfinite(d).all(), (uni, name)
+                            eq = np.r_[1, (1 + d).cumprod()]; mon = pd.Series(d * CAP, index=idx[m]).groupby(idx[m].strftime("%Y-%m")).sum()
+                            row.update({f"rs{k}": mon.mean(), f"pos{k}": 100*(mon > 0).mean(), f"dd{k}": 100*(eq/np.maximum.accumulate(eq) - 1).min(),
                                         f"n{k}": len(tt)/len(mon), f"win{k}": 100*np.mean([p > 0 for p in tt]) if tt else np.nan, f"t{k}": mon.mean()/(mon.std()/np.sqrt(len(mon))+1e-9)})
                         res.append(row)
     R = pd.DataFrame(res); R.to_csv(OUT / "swing.csv", index=False)
+    for n, r in benches.items():
+        print(n, "worst drop %", {k: round(100*((1+r[m]).cumprod()/(1+r[m]).cumprod().cummax()-1).min()) for k, m in per.items()})
     pd.set_option("display.width", 250); pd.set_option("display.max_columns", 40); pd.set_option("display.max_colwidth", 40)
     print("\nrules", len(R), "| positive share A/B/C:", [round((R[f"rs{k}"] > 0).mean(), 2) for k in "ABC"])
     for uni, b in (("ETF", "ETF list equal"), ("STOCK", "Stock list equal")):
         r = R[R.uni == uni]; ok = r[(r.rsA > bm[b]["A"]) & (r.rsB > bm[b]["B"]) & (r.tA > 1.5) & (r.tB > 1.5)]
         print(f"\n{uni}: {len(ok)} of {len(r)} beat '{b}' in BOTH A and B (after costs); in untouched C: positive {100*(ok.rsC>0).mean():.0f}%, beat list {100*(ok.rsC>bm[b]['C']).mean():.0f}%, beat Nifty ETF {100*(ok.rsC>bm['Nifty ETF hold']['C']).mean():.0f}%, median Rs/mo {ok.rsC.median():.0f}")
+        z = r[(r.rsA > 0) & (r.rsB > 0)]
+        print(f"{uni}: simply positive in A and B: {len(z)}; of those positive in C {100*(z.rsC>0).mean():.0f}%, beat Nifty ETF in C {100*(z.rsC>bm['Nifty ETF hold']['C']).mean():.0f}%, median C Rs/mo {z.rsC.median():.0f}")
+        print(z.assign(s=z[["tA","tB"]].min(axis=1)).sort_values("s", ascending=False)[["K","rule","mkt","stop","rsA","rsB","rsC","nC","winC","posC","ddC"]].head(8).round(1).to_string(index=False))
         cols = ["K","rule","mkt","stop","rsA","rsB","rsC","tA","tB","tC","nC","winC","posC","ddA","ddB","ddC"]
         print(ok.assign(s=ok[["tA","tB"]].min(axis=1)).sort_values("s", ascending=False)[cols].head(15).round(2).to_string(index=False))
 main()
