@@ -16,7 +16,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - name: Send a sample GET READY with the Groww link
+      - name: Send a sample BUY alert
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -39,7 +39,8 @@ jobs:
           exp = exp or "22-Dec-2026"
           strike = int(round((spot or 25600) / 50) * 50)
           nw.Notifier(cfg).send(
-              "🧪 TEST (not a signal): this is how GET READY / BUY links will look.\n"
-              f"Tap the link to check it opens NIFTY {strike} CE ({nw.short_exp(exp)}) in the Groww app.\n"
-              + nw.groww_option(exp, strike, "CE"))
+              "🧪 TEST, not a signal: this is how a BUY alert looks now.\n\n"
+              + nw.trade_alert(f"NIFTY {strike - 50} CE", nw.short_exp(exp), 121.60, 106.25, 1000, None, 0,
+                               "2:45 PM", "🟡 MEDIUM", cfg.lot, nw.groww_option(exp, strike - 50, "CE")),
+              html=True)
           PY
