@@ -76,3 +76,32 @@ monthly re-check or when Meet approves a change, never because of one day.
   Sources: [Upstox market wrap](https://upstox.com/news/market-news/stocks/nifty-50-loses-1-2-sensex-tumbles-over-1-100-points-on-dec-22-5-key-reasons-behind-the-market-wide-selloff/article-205455/),
   [Upstox midday](https://upstox.com/news/market-news/stocks/sensex-drops-1-000-pts-nifty-50-below-25-300-in-noon-deals-syrma-sgs-welspun-corp-ptc-ind-among-buzzing-stocks/article-205444/),
   [Kotak Neo early trade](https://www.kotakneo.com/news/market-news/stock-market-update-22-december-2026-sensex-fell-over-400-pts-nifty-50-drops-close-to-25450-in-early-trading/).
+
+## 2026-12-23 (Wed)
+
+- **9:30 rule: no trade, move too small.** First 15 min +33 pts (about +0.13%; needed 76+ pts either way,
+  0.3%). The 9:30 alert said "No trade today. Done for today." Correct. Nifty opened lower (gap down from
+  Tuesday's 25,465.20) and climbed a little in the first 15 minutes. HDFC Sky had it at 25,425.45 at 9:28, so the
+  open was about 25,390, worked out from the bot's +33. The day was too quiet for the rule: close +0.24%.
+- **2 PM expiry rule: no trade, not expiry day.** The morning run started the afternoon run at 9:31. It
+  logged "today is not expiry day (29-Dec-2026)" and stopped. Correct.
+- **Result:** no paper trade today. ₹0.
+- **Runs:** cron-job.org started the morning run at 9:05:15 IST. Alerts: "on" at 9:14, "no trade" at 9:30,
+  summary at 9:30. Run ended at 9:31 with results.csv pushed (commit aa0e0f6). Afternoon run 9:31-9:31. Both runs
+  succeeded. No errors, no NSE or Yahoo warnings in either log.
+- **Notes (nothing broken; no action needed):**
+  - GitHub warns that actions/checkout@v4 and actions/setup-python@v5 target Node.js 20, now forced onto
+    Node.js 24. The runs work. It is housekeeping for later, not a fault. Workflow not changed.
+  - Fri 25 Dec is an NSE holiday (Christmas). cron-job.org will still start the run. Expect a "📅 No Nifty data
+    for today. Market holiday" alert around 9:40 and a HOLIDAY row in results.csv. That is normal.
+  - Next weekly expiry: Tue 29 Dec. That is the next day the 2 PM rule can trade.
+- **Live paper scorecard:** 5 trades in 11 days, 2 wins, 3 losses, net −₹2,252. Unchanged from yesterday.
+  9:30 trades 2/4 wins, avg −₹112. Those 4 include the PUT trades taken before the CALL-only rule. 2 PM rule
+  0/1 (−₹1,802). Far too few trades to judge either rule.
+- **Market:** after an early intraday selloff, Nifty recovered in the closing auction to end at 25,526, +0.24%.
+  It was down about 0.2% at 10 AM. Weights: IT (Nifty IT about −1% after the US House passed chip
+  export-control legislation and the Nasdaq fell 1.08%), caution before US PCE inflation data, Brent near $91-93.
+  Realty, auto and PSU banks gained. India VIX about 13.5 early in the day.
+  Sources: [Upstox market wrap](https://upstox.com/news/market-news/stocks/market-wrap-dec-23-nifty-50-ends-at-25-526-sensex-closes-130-points-higher-cipla-eternal-lead-top-gainers/article-205548/),
+  [HDFC Sky early trade](https://hdfcsky.com/news/bse-nse-sensex-december-23-2026-open-report-sensex-nifty-open-lower-as-oil-us-inflation-test-keep-investors-cautious),
+  [Kotak Neo 10 AM update](https://www.kotakneo.com/news/market-news/stock-market-update-23-december-2026-sensex-fell-over-150-points-nifty-50-drops-close-to-25400-in-early-trading/).
