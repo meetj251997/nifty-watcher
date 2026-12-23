@@ -1,51 +1,55 @@
-
-1 Failed download:
-['POWERGRID.NS']: OperationalError('database is locked')
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:52: RuntimeWarning: divide by zero encountered in scalar divide
-  q = slot / O[t, j]; cb = side_cost(slot, False)
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:59: RuntimeWarning: invalid value encountered in scalar multiply
-  daily[t] += q * (C[t, j] - last[j]); last[j] = C[t, j]
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:39: RuntimeWarning: invalid value encountered in scalar multiply
-  q, p0, t0, cb = pos.pop(j); v = q * px; cs = side_cost(v, True)
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:40: RuntimeWarning: invalid value encountered in scalar multiply
-  daily[t] += v - q * last[j] - cs; tr.append((t0, t, v - q * p0 - cb - cs))
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:40: RuntimeWarning: invalid value encountered in scalar subtract
-  daily[t] += v - q * last[j] - cs; tr.append((t0, t, v - q * p0 - cb - cs))
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:103: RuntimeWarning: invalid value encountered in accumulate
-  dd = d[m]; eq = np.r_[0, dd.cumsum()]; ii = np.flatnonzero(m)
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:106: RuntimeWarning: invalid value encountered in subtract
-  row.update({f"rs{k}": mon.mean(), f"pos{k}": 100*(mon > 0).mean(), f"dd{k}": (eq - np.maximum.accumulate(eq)).min(),
-/home/runner/work/nifty-watcher/nifty-watcher/research/swing/swing.py:59: RuntimeWarning: invalid value encountered in scalar add
-  daily[t] += q * (C[t, j] - last[j]); last[j] = C[t, j]
 rows 4577 2008-06-02 2026-12-23 suspicious jumps {'BANKBEES': 2, 'GOLDBEES': 2, 'NESTLEIND': 1, 'NIFTYBEES': 2, 'PNB': 1, 'VEDL': 1, 'YESBANK': 3}
-missing entirely ['POWERGRID']
+missing entirely []
 
 BENCHMARKS, Rs/month on 15,000 (no costs)
 Nifty ETF hold {'A': 133, 'B': 197, 'C': 133}
 ETF list equal {'A': 144, 'B': 200, 'C': 169}
-Stock list equal {'A': 225, 'B': 260, 'C': 201}
+Stock list equal {'A': 223, 'B': 260, 'C': 202}
+Nifty ETF hold worst drop % {'A': -27, 'B': -36, 'C': -15}
+ETF list equal worst drop % {'A': -21, 'B': -30, 'C': -17}
+Stock list equal worst drop % {'A': -19, 'B': -37, 'C': -19}
 
-rules 570 | positive share A/B/C: [np.float64(0.51), np.float64(0.37), np.float64(0.35)]
+rules 570 | positive share A/B/C: [np.float64(0.52), np.float64(0.42), np.float64(0.44)]
 
 ETF: 0 of 228 beat 'ETF list equal' in BOTH A and B (after costs); in untouched C: positive nan%, beat list nan%, beat Nifty ETF nan%, median Rs/mo nan
+ETF: simply positive in A and B: 62; of those positive in C 98%, beat Nifty ETF in C 66%, median C Rs/mo 152
+ K                        rule  mkt  stop   rsA   rsB   rsC  nC  winC  posC   ddC
+ 2   monthly top momentum 126d    1   0.0 115.9 206.1 108.0 0.4  47.4  56.2 -23.5
+ 1            trend MA50>MA200    0   0.0 113.6 214.7 238.0 0.0 100.0  66.7 -24.4
+ 1            trend MA50>MA200    1   0.0 109.0 214.7 176.4 0.0 100.0  64.6 -24.4
+ 1   monthly top momentum 126d    0   0.0 124.1 250.5 295.4 0.3  76.9  68.8 -33.5
+ 2 breakout 100d, sell 50d low    0   0.0  82.3 112.3 168.7 0.2  58.3  70.8 -22.7
+ 2 breakout 100d, sell 50d low    1   0.0  67.7 101.1 185.4 0.2  54.5  70.8 -17.3
+ 2             trend MA20>MA50    1   0.0  74.9 151.5  94.7 0.5  33.3  52.1 -18.6
+ 2   monthly top momentum 126d    1   0.1  88.4 159.6 105.2 0.4  45.0  54.2 -20.3
 Empty DataFrame
 Columns: [K, rule, mkt, stop, rsA, rsB, rsC, tA, tB, tC, nC, winC, posC, ddA, ddB, ddC]
 Index: []
 
-STOCK: 37 of 342 beat 'Stock list equal' in BOTH A and B (after costs); in untouched C: positive 19%, beat list 0%, beat Nifty ETF 0%, median Rs/mo -323
- K                      rule  mkt  stop    rsA     rsB     rsC   tA   tB    tC   nC  winC  posC       ddA       ddB       ddC
- 3 monthly top momentum 252d    1  0.00 373.46 1045.06 -603.51 3.31 3.07 -1.22 0.85 48.78 43.75  -8438.46  -9613.46 -33146.27
- 3 monthly top momentum 252d    0  0.00 380.50 1043.41 -662.40 3.24 2.93 -1.33 1.10 43.40 50.00  -8438.46  -9674.89 -33146.27
- 5          trend MA50>MA200    1  0.00 604.84  749.32 -297.77 3.65 2.60 -0.74 0.35 29.41 47.92 -12533.73  -7435.24 -23883.90
- 5 monthly top momentum 252d    0  0.00 406.28  835.32 -490.28 3.45 2.57 -1.12 1.65 46.84 56.25  -7660.63  -8272.64 -29108.29
- 3 monthly top momentum 252d    0  0.10 307.58 1032.14 -712.13 2.57 2.90 -1.43 1.31 39.68 43.75 -10675.06  -9674.89 -34182.32
- 5 monthly top momentum 252d    1  0.00 386.44  799.27 -428.00 3.48 2.55 -0.98 1.23 57.63 50.00  -7258.51  -8227.13 -29167.11
- 3 monthly top momentum 252d    1  0.10 279.16  908.02 -622.32 2.55 2.63 -1.26 0.90 44.19 35.42  -8539.27  -9613.46 -33146.27
- 5 monthly top momentum 252d    0  0.10 364.84  811.17 -554.57 3.07 2.53 -1.27 2.00 40.62 50.00  -7423.16  -8284.61 -29211.14
- 5          trend MA50>MA200    0  0.00 477.66  736.27 -305.58 3.16 2.52 -0.75 0.40 31.58 54.17 -11085.09  -7903.95 -24028.07
- 5 monthly top momentum 252d    1  0.10 357.46  750.39 -476.83 3.22 2.45 -1.10 1.40 49.25 43.75  -7021.04  -8227.13 -29267.58
- 5 monthly top momentum 252d    1  0.05 270.69  651.77 -473.09 2.62 2.32 -1.17 1.65 34.18 41.67  -7614.06  -7746.10 -26983.83
- 3          trend MA50>MA200    1  0.10 854.99  888.65 -562.79 3.51 2.27 -0.99 0.25 25.00 45.83 -21080.16 -10261.85 -36017.84
- 5          trend MA50>MA200    0  0.05 590.34  704.37 -323.15 3.32 2.23 -0.79 1.12 18.52 52.08 -15035.16  -8613.31 -24131.39
- 3          trend MA50>MA200    0  0.05 492.09  956.45 -687.07 3.09 2.19 -1.11 0.71 17.65 54.17  -7901.41 -11393.30 -38669.58
- 3          trend MA50>MA200    1  0.05 798.08  949.33 -655.79 3.32 2.18 -1.07 0.48 21.74 41.67 -20407.47 -11169.05 -39240.99
+STOCK: 23 of 342 beat 'Stock list equal' in BOTH A and B (after costs); in untouched C: positive 87%, beat list 0%, beat Nifty ETF 0%, median Rs/mo 44
+STOCK: simply positive in A and B: 154; of those positive in C 62%, beat Nifty ETF in C 6%, median C Rs/mo 19
+ K                      rule  mkt  stop   rsA   rsB   rsC  nC  winC  posC   ddC
+ 3 monthly top momentum 252d    1   0.0 332.8 482.4  51.8 0.9  50.0  47.9 -36.6
+ 5          trend MA50>MA200    1   0.0 362.5 454.3  97.6 0.5  36.4  50.0 -32.5
+ 3 monthly top momentum 252d    0   0.1 264.6 465.2 -17.6 1.4  40.3  45.8 -48.9
+ 3 monthly top momentum 252d    0   0.0 336.1 468.2  -5.7 1.2  44.6  52.1 -40.4
+ 5 monthly top momentum 252d    0   0.0 292.0 432.3  70.5 1.7  47.6  56.2 -30.6
+ 5 monthly top momentum 252d    0   0.1 261.2 401.7  31.2 2.1  41.0  52.1 -40.2
+ 5 monthly top momentum 252d    1   0.0 282.7 407.1 127.2 1.3  58.1  52.1 -26.1
+ 3 monthly top momentum 252d    1   0.1 246.3 393.1  71.9 1.0  44.7  41.7 -36.6
+ K                       rule  mkt  stop    rsA    rsB    rsC   tA   tB    tC   nC  winC  posC    ddA    ddB    ddC
+ 3  monthly top momentum 252d    1   0.0 332.75 482.39  51.81 4.07 3.15  0.38 0.92 50.00 47.92 -29.27 -24.95 -36.59
+ 5           trend MA50>MA200    1   0.0 362.54 454.29  97.56 4.64 2.80  0.65 0.46 36.36 50.00 -19.50 -39.50 -32.54
+ 3  monthly top momentum 252d    0   0.1 264.58 465.22 -17.60 2.99 2.80 -0.12 1.40 40.30 45.83 -43.35 -30.47 -48.93
+ 3  monthly top momentum 252d    0   0.0 336.14 468.23  -5.67 3.90 2.72 -0.04 1.17 44.64 52.08 -29.27 -38.89 -40.36
+ 5  monthly top momentum 252d    0   0.0 291.98 432.33  70.52 3.77 2.61  0.50 1.71 47.56 56.25 -28.91 -41.34 -30.56
+ 5  monthly top momentum 252d    0   0.1 261.19 401.68  31.16 3.21 2.55  0.23 2.08 41.00 52.08 -31.19 -34.99 -40.22
+ 5  monthly top momentum 252d    1   0.0 282.74 407.10 127.24 3.83 2.50  1.08 1.29 58.06 52.08 -25.21 -38.97 -26.07
+ 3  monthly top momentum 252d    1   0.1 246.31 393.14  71.93 3.05 2.47  0.61 0.98 44.68 41.67 -30.25 -26.06 -36.58
+ 5  monthly top momentum 252d    1   0.1 263.06 340.90 102.80 3.48 2.26  0.96 1.48 49.30 50.00 -24.70 -29.36 -29.97
+ 1  monthly top momentum 252d    0   0.0 279.73 641.47  68.95 2.19 2.48  0.31 0.56 44.44 54.17 -46.98 -54.99 -47.10
+ 1           trend MA50>MA200    0   0.1 340.87 659.69  13.76 2.95 2.13  0.06 0.27 23.08 47.92 -34.18 -53.26 -58.08
+ 1 breakout 55d, sell 20d low    1   0.0 248.59 405.39  24.19 2.13 2.25  0.21 0.40 26.32 39.58 -44.45 -21.86 -40.36
+ 5           trend MA50>MA200    0   0.1 308.20 370.79  41.39 3.63 2.00  0.29 0.94 24.44 54.17 -26.05 -42.72 -32.43
+ 1  monthly top momentum 252d    1   0.0 239.19 585.40  84.42 1.99 2.34  0.47 0.40 42.11 43.75 -45.08 -51.73 -40.66
+ 3           trend MA50>MA200    0   0.1 251.58 415.53  44.36 2.63 1.96  0.28 0.58 25.00 56.25 -34.91 -44.68 -30.90
