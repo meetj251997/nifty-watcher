@@ -164,3 +164,13 @@ sensex_expiry.py: real 1-minute SENSEX option prices, 144 expiry days Aug 2023 -
 - 9:20 straddle (40% stop per leg, stop-to-cost, exit 15:10): avg +₹498 a day after ₹180 costs, 49% wins
   (to 2024 ₹629, 2025-26 ₹366), worst ₹-4,407, drop ₹-15,029. Confirms the straddle pattern on a second index.
   Still needs straddle margin (about ₹1.5 lakh), so it stays a "later" rule.
+
+## 23 Dec 2026: swing trading, Rs 15,000 cash (research/swing/)
+
+570 rules (dip buying, breakouts, trend, monthly momentum) on 5 ETFs and 55 large stocks, daily Yahoo data, next-day-open
+entry, delivery costs (~Rs 92 round trip on Rs 15,000, ~Rs 47 on Rs 5,000). Chosen on 2010-18 and 2019-22, tested on 2023-26.
+- ETFs: 0 of 228 rules beat simply holding the ETF list in both selection periods.
+- Stocks: 23 of 342 beat holding the same stocks in both, but in 2023-26 none beat it, nor the Nifty ETF (median Rs 44/month
+  vs Rs 133). The stock list is today's large caps, which flatters the stock results.
+- Holding the Nifty ETF: Rs 133 / 197 / 133 a month on Rs 15,000 (worst drops -27% / -36% / -15%), before costs.
+- Verdict: no swing rule added to the bot.
