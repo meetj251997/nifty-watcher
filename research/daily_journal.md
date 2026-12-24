@@ -105,3 +105,36 @@ monthly re-check or when Meet approves a change, never because of one day.
   Sources: [Upstox market wrap](https://upstox.com/news/market-news/stocks/market-wrap-dec-23-nifty-50-ends-at-25-526-sensex-closes-130-points-higher-cipla-eternal-lead-top-gainers/article-205548/),
   [HDFC Sky early trade](https://hdfcsky.com/news/bse-nse-sensex-december-23-2026-open-report-sensex-nifty-open-lower-as-oil-us-inflation-test-keep-investors-cautious),
   [Kotak Neo 10 AM update](https://www.kotakneo.com/news/market-news/stock-market-update-23-december-2026-sensex-fell-over-150-points-nifty-50-drops-close-to-25400-in-early-trading/).
+
+## 2026-12-24 (Thu)
+
+- **9:30 rule: no trade, move too small.** First 15 min −28 pts (about −0.11% from the 25,490.45 open; needed
+  76+ pts, 0.3%). It was also a down move, so even a bigger one would have been a PUT and skipped. The 9:30
+  alert said "no trade today (move too small)". Correct. After 9:30 Nifty kept sliding (25,442 at 9:39,
+  25,303 at 11:00) and closed near the low. Had the rule fired as a CALL it would have lost; that is hindsight,
+  not a signal.
+- **2 PM expiry rule: no trade, not expiry day.** The morning run started the afternoon run at 9:31. It
+  logged "today is not expiry day (29-Dec-2026)" and stopped. Correct.
+- **Result:** no paper trade today. ₹0.
+- **Runs:** cron-job.org started the morning run at 9:05:16 IST. Alerts: "Bot on" at 9:14, "no trade" at 9:30.
+  Run ended at 9:31 with results.csv pushed (commit 4f41a30). Afternoon run 9:31-9:31. Both runs succeeded.
+- **Notes (nothing broken; no action needed):**
+  - First live day of the new short alert format (commit 0c2f852, 23 Dec evening). Both alerts went out as
+    Telegram HTML with no "rejected the formatting" or send-error warnings. No 9:30 summary message today. That
+    is by design now ("no summary on no-trade days"), not a missing alert.
+  - Yahoo returned "^INDIAVIX possibly delisted" once at 9:15 (03:45 UTC). Third time (18, 22, 24 Dec). Neither
+    current rule uses VIX. Worth a look in the monthly re-check if it keeps happening.
+  - Node.js 20 deprecation warning for actions/checkout@v4 and actions/setup-python@v5 still shows. Housekeeping.
+  - Fri 25 Dec is an NSE holiday (Christmas). Expect a "No Nifty data for today. Market holiday" alert and a
+    HOLIDAY row. Next weekly expiry: Tue 29 Dec.
+- **Live paper scorecard:** 5 trades in 12 days, 2 wins, 3 losses, net −₹2,252. Unchanged. 2 PM rule 0/1
+  (−₹1,802). No trade yet under the CALL-only 9:30 rule. Far too few trades to judge either rule.
+- **Market:** Nifty opened 35 pts lower at 25,490.45, slid through the morning and closed at 25,280.40, −245.60
+  (−0.96%); Sensex 82,179.20, −786. Cited: stronger-than-expected US inflation data keeping Fed rate-rise fears
+  alive, thin pre-Christmas volumes. IT, FMCG, auto and realty led the fall; banks held up best (Tech Mahindra,
+  BEL, HUL top losers). Payments stocks fell early (Mobikwik −4%, Pine Labs −3%) after the UPI MDR start was
+  deferred.
+  Sources: [Nation Press close](https://www.nationpress.com/business/sensex-sheds-786-as-us-rate-fears-bite),
+  [Business Upturn 11 AM](https://businessupturn.com/finance/stock-market/nifty-50-falls-0-87-to-25-302-85-down-about-240-points-at-days-low-sensex-slips-0-79/),
+  [Univest early trade](https://univest.in/blogs/sensex-falls-150-points-nifty-near-25450-gift-nifty-muted-mobikwik-pine-labs-drop-mdr-deferred-december-24-2026),
+  [India TV opening](https://www.indiatvnews.com/business/markets/24-december-2026-stock-market-updates-sensex-in-green-nifty-near-25-500-amid-positive-global-cues-2026-12-24-1062698).
