@@ -138,3 +138,23 @@ monthly re-check or when Meet approves a change, never because of one day.
   [Business Upturn 11 AM](https://businessupturn.com/finance/stock-market/nifty-50-falls-0-87-to-25-302-85-down-about-240-points-at-days-low-sensex-slips-0-79/),
   [Univest early trade](https://univest.in/blogs/sensex-falls-150-points-nifty-near-25450-gift-nifty-muted-mobikwik-pine-labs-drop-mdr-deferred-december-24-2026),
   [India TV opening](https://www.indiatvnews.com/business/markets/24-december-2026-stock-market-updates-sensex-in-green-nifty-near-25-500-amid-positive-global-cues-2026-12-24-1062698).
+
+## 2026-12-25 (Fri, NSE holiday: Christmas)
+
+- **Market closed.** NSE and BSE were shut for Christmas. Trading resumes Mon 28 Dec.
+- **9:30 rule: no trade, market holiday.** The bot found no market data. It sent "📅 No market data today
+  (holiday?)" at 9:40, as expected, and closed the day at 10:15 by design. It logged a HOLIDAY row in
+  results.csv (commit ac0882f).
+- **2 PM expiry rule: no trade, not expiry day.** The morning run started the afternoon run at 10:16. It
+  logged "today is not expiry day (29-Dec-2026)" and stopped. Correct.
+- **Result:** no paper trade. ₹0.
+- **Runs:** cron-job.org started the morning run at 9:05:15 IST. "Bot on" alert at 9:14, holiday alert at 9:40.
+  The run ended at 10:16. That is later than the usual 9:31 because the holiday path waits until 10:15. Afternoon
+  run 10:16-10:16. Both runs succeeded. No errors. No Yahoo "^INDIAVIX possibly delisted" warning today.
+- **Notes (nothing broken; no action needed):** the Node.js 20 deprecation warning still shows. It is
+  housekeeping only. Next weekly expiry: Tue 29 Dec, the next day the 2 PM rule can trade.
+- **Live paper scorecard:** unchanged. 5 trades in 12 trading days, 2 wins, 3 losses, net −₹2,252. No trade yet
+  under the CALL-only 9:30 rule. 2 PM rule 0/1 (−₹1,802). Far too few trades to judge either rule.
+- **Market:** holiday, no trading.
+  Sources: [Kotak Neo holiday note](https://www.kotakneo.com/news/market-news/stock-market-holiday-2026-nse-bse-closed-on-december-25-for-christmas-december-trading-schedule/),
+  [Outlook Business](https://www.outlookbusiness.com/markets/nse-bse-shut-today-for-christmas-check-full-2026-stock-market-holiday-list).
