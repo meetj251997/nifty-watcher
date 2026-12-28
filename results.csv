@@ -14,3 +14,4 @@ date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gro
 2026-12-23,NO_TRADE,,,,,,,,,,,,,first 15 min +33 pts,,,
 2026-12-24,NO_TRADE,,,,,,,,,,,,,first 15 min -28 pts,,,
 2026-12-25,HOLIDAY,,,,,,,,,,,,,no market data (holiday?),,,
+2026-12-28,NO_TRADE,,,,,,,,,,,,,"first 15 min -102 pts, PUT skipped",,,
