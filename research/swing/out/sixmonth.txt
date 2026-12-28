@@ -1,0 +1,16 @@
+rows 4579 2008-06-02 2026-12-28 suspicious jumps {'BANKBEES': 2, 'GOLDBEES': 2, 'NESTLEIND': 1, 'NIFTYBEES': 2, 'PNB': 1, 'VEDL': 1, 'YESBANK': 3}
+missing entirely []
+2010-26
+NIFTYBEES                    n   194 >=10%:  34% loss:  29% loss>=10%:   5% median +5.3% worst -25%
+GOLDBEES                     n   194 >=10%:  33% loss:  31% loss>=10%:   5% median +5.8% worst -18%
+JUNIORBEES                   n   194 >=10%:  40% loss:  35% loss>=10%:  11% median +6.8% worst -28%
+one random large stock       n 10659 >=10%:  44% loss:  36% loss>=10%:  18% median +6.9% worst -82%
+50/50 Nifty+gold             n   194 >=10%:  26% loss:  16% loss>=10%:   0% median +6.0% worst -8%
+top-5 by 6m momentum, basket n   194 >=10%:  49% loss:  28% loss>=10%:   7% median +9.6% worst -34%
+2019-26
+NIFTYBEES                    n    88 >=10%:  38% loss:  27% loss>=10%:   6% median +6.7% worst -25%
+GOLDBEES                     n    88 >=10%:  48% loss:  20% loss>=10%:   3% median +9.2% worst -15%
+JUNIORBEES                   n    88 >=10%:  41% loss:  33% loss>=10%:  10% median +7.0% worst -28%
+one random large stock       n  4840 >=10%:  44% loss:  35% loss>=10%:  18% median +7.1% worst -82%
+50/50 Nifty+gold             n    88 >=10%:  40% loss:  11% loss>=10%:   0% median +8.8% worst -6%
+top-5 by 6m momentum, basket n    88 >=10%:  43% loss:  33% loss>=10%:  10% median +6.4% worst -34%
