@@ -158,3 +158,39 @@ monthly re-check or when Meet approves a change, never because of one day.
 - **Market:** holiday, no trading.
   Sources: [Kotak Neo holiday note](https://www.kotakneo.com/news/market-news/stock-market-holiday-2026-nse-bse-closed-on-december-25-for-christmas-december-trading-schedule/),
   [Outlook Business](https://www.outlookbusiness.com/markets/nse-bse-shut-today-for-christmas-check-full-2026-stock-market-holiday-list).
+
+## 2026-12-28 (Mon)
+
+- **9:30 rule: no trade, PUT skipped.** First 15 min −102 pts, about −0.40% from the open (needed 0.3%, about
+  76 pts), and Nifty was below its 20-EMA, so it was a full PUT signal. The rule is CALL only since 21 Dec, so the
+  bot skipped it on purpose and sent "⏸ 9:30: no trade today (PUT skipped)". Correct. After 9:30 Nifty climbed
+  (about 25,228 at 10:16, 25,353 at 11:18) and closed near 25,391, roughly 200 pts above the 9:30 level. A PUT
+  bought at 9:30 would very likely have hit its ₹1,000 stop within the first hour. That is hindsight: PUTs are
+  not shadow-tracked (no row in shadows.csv), so the exact saving is unknown. It fits the research reason for
+  dropping PUTs, but one day proves nothing.
+- **2 PM expiry rule: no trade, not expiry day.** The morning run started the afternoon run at 9:31. It logged
+  "today is not expiry day (29-Dec-2026)" and stopped. Correct.
+- **Result:** no paper trade today. ₹0.
+- **Runs:** cron-job.org started the morning run at 9:05:15 IST. Alerts: "🟢 Bot on · Mon 28 Dec" at 9:14,
+  "PUT skipped" at 9:30. No 9:30 summary, by design on no-trade days. Run ended at 9:31 with results.csv pushed
+  (commit 35278c5). Afternoon run 9:31-9:31. Both runs succeeded. Sun 27 Dec: the weekend run exited in about
+  30 s ("Weekend: nothing to watch"), as before. A separate, manually started "Swing trading test" research
+  workflow ran at 1:35 PM (commit c509322). It does not touch the bot.
+- **Notes (nothing broken; no action needed):**
+  - Yahoo logged "^INDIAVIX possibly delisted" once at 9:15. Fourth time in the journal (18, 22, 24, 28 Dec).
+    Neither current rule uses VIX. Still a monthly re-check item, not a fault.
+  - Node.js 20 deprecation warning for actions/checkout@v4 and actions/setup-python@v5 still shows. Housekeeping.
+  - Tomorrow, Tue 29 Dec, is the weekly expiry and also the December monthly expiry. The 2 PM rule can trade if
+    Nifty is 0.5% or more from its open at 2:00.
+- **Live paper scorecard:** unchanged. 5 trades in 13 trading days, 2 wins, 3 losses, net −₹2,252. No trade yet
+  under the CALL-only 9:30 rule. 2 PM rule 0/1 (−₹1,802). Far too few trades to judge either rule.
+- **Market:** Nifty slipped early on bank cyber-incident news (Bank of India −3.3% and paused some fund-transfer
+  services, Axis −1.3%, PSU banks −1.3%), crude near $91 and weak Asia (new US chip curbs on China), with a low
+  near 25,190 around 9:20. It recovered from late morning, led by IT (+0.92%), realty and private banks (ICICI,
+  Kotak), and closed at 25,390.65, +110.25 (+0.44%); Sensex 82,519.50, +340.30. Breadth was weak (1,404 up,
+  2,256 down). India VIX about 13.5 (+6.9%) early, ahead of the monthly expiry. Yes Bank +7.7% on a reported
+  SMBC plan to raise its stake to 51%. Sources disagree on the open (25,226 vs 25,281).
+  Sources: [DSIJ closing bell](https://insights.dsij.in/dsijarticledetail/closing-bell-nifty-gains-110-points-sensex-rises-340-points-it-realty-and-banking-stocks-lead-rally-61245),
+  [HDFC Sky open report](https://hdfcsky.com/news/bse-nse-sensex-december-28-2026-open-report-sensex-nifty-open-lower-as-banking-stocks-oil-drag),
+  [Angel One Sensex intraday](https://angelone.in/news/market-updates/bse-sensex-index-climbs-above-82-500-mark-in-intraday-on-december-28-2026-adani-ports-lead-while-shriram-finance-falls),
+  [HDFC Sky 3:30 PM movers](https://hdfcsky.com/news/nifty-50-top-gainers-losers-december-28-2026-at-3-30-pm).
