@@ -1,6 +1,11 @@
 name: Swing trading test
 on:
   workflow_dispatch:
+    inputs:
+      script:
+        type: choice
+        options: [swing, sixmonth]
+        default: swing
 permissions:
   contents: write
 concurrency:
@@ -15,7 +20,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install pandas numpy yfinance
-      - run: mkdir -p research/swing/out && set -o pipefail && python research/swing/swing.py 2>&1 | tee research/swing/out/log.txt
+      - run: mkdir -p research/swing/out && set -o pipefail && python research/swing/${{ github.event.inputs.script }}.py 2>&1 | tee research/swing/out/${{ github.event.inputs.script }}.txt
       - if: always()
         run: |
           git config user.name "nifty-watcher-bot"
