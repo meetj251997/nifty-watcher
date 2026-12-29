@@ -194,3 +194,54 @@ monthly re-check or when Meet approves a change, never because of one day.
   [HDFC Sky open report](https://hdfcsky.com/news/bse-nse-sensex-december-28-2026-open-report-sensex-nifty-open-lower-as-banking-stocks-oil-drag),
   [Angel One Sensex intraday](https://angelone.in/news/market-updates/bse-sensex-index-climbs-above-82-500-mark-in-intraday-on-december-28-2026-adani-ports-lead-while-shriram-finance-falls),
   [HDFC Sky 3:30 PM movers](https://hdfcsky.com/news/nifty-50-top-gainers-losers-december-28-2026-at-3-30-pm).
+
+## 2026-12-29 (Tue, weekly + December monthly expiry)
+
+- **9:30 rule: no trade, move too small.** First 15 min −71 pts, about −0.28% from the open (needed 0.3%, about
+  76 pts). It was a down move, so it would have been a skipped PUT anyway. The bot sent "⏸ 9:30: no trade today
+  (move too small)". Correct. No row in shadows.csv.
+- **2 PM expiry rule: TRADE, target hit, win.** Tuesday expiry detected. At 2:00 Nifty was −0.69% from today's
+  open (needs 0.5%), so it bought 1-ITM in that direction: 25300 PE (29 Dec expiry) at ₹65.10, target ₹88.20,
+  no stop, max loss ₹4,232. Nifty kept sliding, the put reached the target and the bot said sell at 2:16 PM.
+  Booked +₹1,500 (+₹1,450 after charges). Check: (88.20 − 65.10) × 65 = ₹1,501.50.
+  - Booking: the first price seen above the target was ₹94.45 (prices are checked every 20 s). The bot books
+    exactly ₹1,500, as if a limit sell at ₹88.20 had filled. That is the conservative choice and matches the test.
+  - What happened next: Nifty was about 25,226 at 2:00 (worked out from the −0.69% and the strike picked) and
+    25,181.60 at 2:18 PM (−0.82% on the day, near the day's low). It then bounced about 93 pts to close at
+    25,274.85. At the close the 25300 PE was worth only its intrinsic ₹25.15, well below the ₹65.10 entry.
+    The 3:00 price is not in any source, so the rule's own 3:00 exit can't be checked. Even so, the target
+    clearly locked in the gain near the low. That is hindsight for one day, not evidence for a bigger target or
+    a later exit.
+  - Normal for the rule: on real prices (May 2021 - May 2026) it won 71% of 92 trades, avg +₹553, worst −₹3,639.
+    A win is almost always this exact shape: target hit within the hour for +₹1,500 gross. PUT side in the test:
+    +₹501 a trade. Live it is now 1 win, 1 loss (−₹1,802 on 22 Dec), net −₹352. Two trades say nothing yet.
+    No change.
+- **Runs:** cron-job.org started the morning run at 9:05:15 IST. Alerts: "🟢 Bot on · Tue 29 Dec" at 9:14,
+  "move too small" at 9:30. Run ended at 9:31 with results.csv pushed (commit dca2f47) and started the afternoon
+  run at 9:31. Afternoon run: GET READY at 1:55, BUY at 2:00, target SELL at 2:16, summary at 2:16 ("Today
+  +₹1,450 after charges · Total −₹802 (6 trades)"), results.csv pushed at 2:16 (commit 46440b5). Both runs
+  succeeded. Entry and exit prices are from the option chain (estimated = no).
+- **Notes (nothing broken; no action needed):**
+  - GET READY at 1:55 named 25250 PE; the BUY at 2:00 was 25300 PE. Nifty sat right at the 25,225 strike
+    boundary and edged a few points up between 1:55 and 2:00. This is the third time the heads-up strike
+    differed from the bought strike (21 Dec 9:30, 22 Dec 2 PM, today). Not a bug: the heads-up is a guess
+    1-5 min early. Anyone following live must use the 2:00 alert's strike. Worth a look in the monthly re-check
+    (wording of the heads-up only, not the rule).
+  - No "^INDIAVIX possibly delisted" warning today. Node.js 20 deprecation warning for actions/checkout@v4 and
+    actions/setup-python@v5 still shows (housekeeping).
+  - Next expiry: Tue 5 Jan 2027.
+- **Live paper scorecard:** 6 trades in 14 trading days, 3 wins, 3 losses, net −₹802. No trade yet under the
+  CALL-only 9:30 rule (5 days since the switch). 2 PM rule 1/2 (net −₹352). Far too few trades to judge either.
+- **Market:** Nifty pre-opened near 25,401 (flat), dipped to about 25,325-25,350 in the first minutes, touched a
+  high of 25,428.95, then slid through the day (25,232.85 at 12:16 PM, 25,181.60 at 2:18 PM) before a late
+  bounce to close at 25,274.85, −115.80 (−0.46%); Sensex 82,181.98, −337.10 (−0.41%). Causes cited: Brent up
+  about 1.3% to about $91.40 on Strait of Hormuz tanker worries, rupee near 93.63/$, high US yields, and monthly
+  expiry with thin year-end volume. PSU Bank −1.5% (SBI −1.52%), Media −1.1%, Realty −0.8%; Pharma the only
+  gaining sector (+0.5%). Trent +1.65%, Bajaj Auto +0.94%; BEL −3.33%, Tata Consumer −2.58%. Breadth weak
+  (1,527 up, 2,127 down; 14 of 50 Nifty stocks up). India VIX close not reported (13.21, +2.0% at 9:41 AM).
+  Sources disagree on the 10:00 AM level (25,411 vs 25,350 at 10:17); no source gives the official open or low.
+  Sources: [DSIJ closing report](https://insights.dsij.in/dsijarticledetail/nifty-falls-116-points-sensex-drops-337-points-as-crude-oil-crosses-usd-91-rupee-weakness-weighs-on-sentiment-61266),
+  [Angel One gainers/losers](https://www.angelone.in/news/market-updates/top-gainers-and-losers-on-december-29-2026-trent-and-bajaj-auto-gain-while-bel-drops-over-3),
+  [Punjab Kesari / ANI close](https://english.punjabkesari.com/business/sensex-closes-337-points-down-nifty-falls-0-46-as-rising-crude-and-rupee-depreciation-drag-markets),
+  [Business Standard live blog](https://www.business-standard.com/markets/news/stock-market-live-december-29-nse-bse-sensex-today-nifty50-gift-nifty-us-cuba-deal-ipo-today-126122900058_1.html),
+  [DSIJ 10:30 AM](https://insights.dsij.in/dsijarticledetail/sensex-falls-39-points-nifty-50-trades-below-25350-auto-and-pharma-stocks-gain-61255).
