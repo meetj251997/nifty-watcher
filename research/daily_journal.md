@@ -245,3 +245,55 @@ monthly re-check or when Meet approves a change, never because of one day.
   [Punjab Kesari / ANI close](https://english.punjabkesari.com/business/sensex-closes-337-points-down-nifty-falls-0-46-as-rising-crude-and-rupee-depreciation-drag-markets),
   [Business Standard live blog](https://www.business-standard.com/markets/news/stock-market-live-december-29-nse-bse-sensex-today-nifty50-gift-nifty-us-cuba-deal-ipo-today-126122900058_1.html),
   [DSIJ 10:30 AM](https://insights.dsij.in/dsijarticledetail/sensex-falls-39-points-nifty-50-trades-below-25350-auto-and-pharma-stocks-gain-61255).
+
+## 2026-12-30 (Wed)
+
+- **9:30 rule: TRADE, stop-loss.** First 15 min +113 pts, about +0.45% from the open (needs 0.3%, about 76 pts),
+  and above the 20-EMA, so a CALL signal (the side the rule keeps). GET READY at 9:22 named 25400 CE, and the BUY
+  at 9:30 was the same strike this time: 25400 CE (5 Jan expiry) at ₹225.80, stop ₹210.45, no target, sell by
+  2:45, Risk 🟢 LOW. Stop hit at 10:06 AM, 36 minutes in. Booked −₹1,000 (−₹1,050 after charges).
+  Check: (225.80 − 210.45) × 65 = ₹997.75.
+  - Stop fill: the first price the bot saw below the stop was ₹209.05 (prices are checked every 20 s). Selling at
+    that price would have lost ₹1,088.75, about ₹90 more than booked. Booking at the stop price matches the test
+    (stops fill at the stop price unless the minute opened below it). A real SL-M order can fill a bit worse in a
+    fast move. Second time this has shown up (21 Dec gap was much bigger, ₹97.45 vs ₹106.25).
+  - Why it lost: Nifty kept rising after entry: 25,469.20 at 9:39 AM (HDFC Sky) and 25,477.70 (+0.80%) at
+    10:00 AM (DSIJ), the highest level in any report. Then it turned hard, led by HDFC Bank, ICICI Bank and Kotak,
+    and slid all day. For the call to lose ₹15 by 10:06, Nifty must have fallen roughly 60+ pts in a few minutes
+    right after 10:00 (or the 10:00 figure in the report is a little old). No source gives minute data, and this
+    workspace can't reach a price feed, so the exact turn is unverified. The bot itself shows nothing wrong (prices
+    from the option chain, estimated = no). Worth a look with 1-minute data in the monthly re-check.
+  - What happened next: 25,212.10 at 12:19 PM, 25,105.65 at 2:15 PM, close 25,078.65. By 2:45 Nifty was about
+    300 pts below the 25400 strike, so holding without a stop would have lost several thousand rupees (estimate;
+    no 2:45 option price in any source). Today the ₹1,000 stop did its job. That is one day, not evidence for or
+    against the stop size.
+  - Normal for the rule: on real prices (May 2021 - Jul 2026) the CALL side made about +₹490 a trade on 73 trades
+    (RESULTS.md) with only about 1 win in 4. My quick count from research/real/out (79 CALL trades in that filter,
+    entry at the 9:30 open, ₹90 costs): about 75% ended at the stop, and about 46% of all CALL trades were stopped
+    within 40 minutes, like today. The money comes from a few big winners (median win about ₹4,400). So a
+    −₹1,000 stop in the first hour is the most common single outcome. No change.
+- **2 PM expiry rule: no trade, not expiry day.** Wednesday; next expiry Tue 5 Jan 2027. The afternoon run started
+  at 10:07 (right after the morning run ended) and exited at once: "today is not expiry day (05-Jan-2027)". Correct.
+- **Runs:** cron-job.org started the morning run at 9:05:14 IST. Alerts: "🟢 Bot on · Wed 30 Dec" at 9:14, GET
+  READY at 9:22, BUY at 9:30, stop SELL at 10:06, summary at 10:06 ("Today −₹1,050 after charges · Total −₹1,852
+  (7 trades)"). Run ended at 10:07 with results.csv pushed (commit be68997). Both runs succeeded.
+- **Notes (nothing broken; no action needed):** no "^INDIAVIX possibly delisted" warning. Node.js 20 deprecation
+  warning for actions/checkout@v4 and actions/setup-python@v5 still shows (housekeeping).
+- **Live paper scorecard:** 7 trades in 15 trading days, 3 wins, 4 losses, net −₹1,852. First trade under the
+  CALL-only 9:30 rule: 1 loss (−₹1,050). 2 PM rule 1/2 (net −₹352). Far too few trades to judge either rule.
+- **Market:** Nifty opened higher at 25,322.30 (+47) on easing crude (Brent down about 2% to about $85-86.6),
+  rose to 25,477.70 (+0.80%) by about 10:00, then reversed for the rest of the day: 25,261.45 at 12:15 PM, close
+  25,078.65, −196.20 (−0.78%); Sensex 81,559.18, −622.80 (−0.76%) (NationPress and the DSIJ ticker say 81,546.42,
+  −635.56). A 400-pt swing from high to close. Causes cited: rupee weakness, high US yields, thin year-end
+  liquidity and caution before the Fed minutes; HDFC Bank −2.23%, ICICI Bank −1.83% and Kotak −1.88% made up about
+  65% of the fall (DSIJ). Metal −2.21%, FMCG −1.82%, Financial Services −1.46%; Realty the only gainer (+0.05%) per
+  DSIJ (ANI gives different sector figures: IT +0.8%, Realty +1.7%). Losers: BSE −6.30%, Shriram Finance −4.06%,
+  Tata Consumer −3.52%, Hindalco −2.96%; gainers: Power Grid +2.62%, UltraTech +2.39%, Bajaj Finance +2.30%.
+  Breadth very weak (899 up, 2,779 down; 462 new 52-week lows). India VIX for today not reported. No source gives
+  the exact 9:15 open print time, the 9:30 level or the day's low.
+  Sources: [DSIJ closing bell](https://insights.dsij.in/dsijarticledetail/closing-bell-nifty-falls-196-points-sensex-drops-623-points-metal-and-fmcg-stocks-lead-market-losses-61292),
+  [Punjab Kesari / ANI close](https://english.punjabkesari.com/business/sensex-falls-623-points-nifty-slips-0-78-by-closing-as-rupee-weakness-weighs-on-investor-sentiment),
+  [NationPress close](https://www.nationpress.com/business/sensex-sheds-636-nifty-clings-above-25000),
+  [HDFC Sky open report](https://hdfcsky.com/news/market-open-report-today-sensex-nifty-surge-after-positive-start-as-asia-oil-lift-sentiment),
+  [NewsDrum midday](https://www.newsdrum.in/business/sensex-nifty-stock-market-midday-update-december-30-2026-12963043),
+  [India TV open](https://www.indiatvnews.com/business/markets/30-december-2026-stock-market-updates-sensex-adds-194-points-nifty-above-25-300-it-stocks-infosys-hcl-tech-gain-2026-12-30-1063176).
