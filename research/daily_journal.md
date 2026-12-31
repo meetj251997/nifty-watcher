@@ -297,3 +297,32 @@ monthly re-check or when Meet approves a change, never because of one day.
   [HDFC Sky open report](https://hdfcsky.com/news/market-open-report-today-sensex-nifty-surge-after-positive-start-as-asia-oil-lift-sentiment),
   [NewsDrum midday](https://www.newsdrum.in/business/sensex-nifty-stock-market-midday-update-december-30-2026-12963043),
   [India TV open](https://www.indiatvnews.com/business/markets/30-december-2026-stock-market-updates-sensex-adds-194-points-nifty-above-25-300-it-stocks-infosys-hcl-tech-gain-2026-12-30-1063176).
+
+## 2026-12-31 (Thu, last trading day of 2026)
+
+- **9:30 rule: no trade, move too small.** First 15 min +10 pts (about +0.04% from the 25,113.45 open; needed
+  about 75 pts, 0.3%). No GET READY at 9:22, which is correct: that alert only goes out once the move reaches 60%
+  of the trigger (about 45 pts). The 9:30 alert said "no trade today (move too small)". Correct. Nifty opened
+  only 35 pts up and was flat for the first 15 minutes; the day's gain came later (+0.45% at 3:00 PM, +0.92% at
+  the close). That is hindsight, not a signal.
+- **2 PM expiry rule: no trade, not expiry day.** The morning run started the afternoon run at 9:31. It logged
+  "today is not expiry day (05-Jan-2027)" and stopped. Correct. Next weekly expiry: Tue 5 Jan 2027.
+- **Result:** no paper trade today. ₹0.
+- **Runs:** cron-job.org started the morning run at 9:05:14 IST. Alerts: "🟢 Bot on · Thu 31 Dec" at 9:14,
+  "⏸ 9:30: no trade today (move too small)" at 9:30. Run ended at 9:31 with results.csv pushed (commit fdfa9c5).
+  Afternoon run 9:31-9:31. Both runs succeeded. No errors, no NSE or Yahoo warnings, no "^INDIAVIX possibly
+  delisted" today.
+- **Notes (nothing broken; no action needed):** Node.js 20 deprecation warning for actions/checkout@v4 and
+  actions/setup-python@v5 still shows (housekeeping, workflow not changed).
+- **Live paper scorecard:** 7 trades in 16 trading days, 3 wins, 4 losses, net −₹1,852. Unchanged. Under the
+  CALL-only 9:30 rule: 1 trade, 1 loss (−₹1,050). 2 PM rule 1/2 (net −₹352). Far too few trades to judge
+  either rule.
+- **Market:** Nifty opened at 25,113.45 (+34.80), was flat early, then rebounded through the afternoon to close
+  at 25,309.90, +231.25 (+0.92%); Sensex 82,249.19, +702.77 (+0.86%). Metal, auto, FMCG and realty up 1-2%;
+  pharma −1.2% on year-end profit booking. Gainers: BSE, Hindalco, TCS, Bajaj Auto, Tata Consumer; losers:
+  UltraTech, Sun Pharma, Tata Motors PV, Bajaj Finance, Titan. India VIX 13.34 (−0.37%). Rupee 93.46/$ (from
+  93.68). Despite today's rise, Nifty fell about 4% in 2026, ending a 10-year run of yearly gains (Business
+  Standard). No source gives the intraday high, low or breadth at the close.
+  Sources: [Business Standard live/close](https://www.business-standard.com/amp/markets/news/stock-market-live-december-31-nse-bse-sensex-today-nifty50-gift-nifty-cupid-share-price-ipo-today-126123100071_1.html),
+  [ChiniMandi close](https://www.chinimandi.com/sensex-gains-700-points-nifty-above-25300-on-final-trading-day-of-2026/),
+  [India TV open](https://www.indiatvnews.com/business/markets/31-december-2026-stock-market-updates-sensex-adds-200-points-nifty-above-25-100-icici-bank-gains-1-66-2026-12-31-1063262).
