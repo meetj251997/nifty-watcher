@@ -326,3 +326,25 @@ monthly re-check or when Meet approves a change, never because of one day.
   Sources: [Business Standard live/close](https://www.business-standard.com/amp/markets/news/stock-market-live-december-31-nse-bse-sensex-today-nifty50-gift-nifty-cupid-share-price-ipo-today-126123100071_1.html),
   [ChiniMandi close](https://www.chinimandi.com/sensex-gains-700-points-nifty-above-25300-on-final-trading-day-of-2026/),
   [India TV open](https://www.indiatvnews.com/business/markets/31-december-2026-stock-market-updates-sensex-adds-200-points-nifty-above-25-100-icici-bank-gains-1-66-2026-12-31-1063262).
+
+## 2027-01-01 (Fri, first trading day of 2027)
+
+- **9:30 rule: no trade, move too small.** First 15 min −2 pts (needed about +75 pts, +0.3%, for a CALL). Nifty
+  gapped down about 115 pts at the open (25,194.35), then went nowhere for the first 15 minutes, so there was no
+  signal either way and no GET READY at 9:22. The 9:30 alert said "no trade today (move too small)". Correct.
+- **2 PM expiry rule: no trade, not expiry day.** The afternoon run (started by the morning run at 9:31) logged
+  "today is not expiry day (05-Jan-2027)" and stopped. Correct. Next weekly expiry: Tue 5 Jan 2027.
+- **Result:** no paper trade today. ₹0.
+- **Runs:** cron-job.org started the morning run at 9:05:14 IST. Alerts: "🟢 Bot on · Fri 01 Jan" at 9:14,
+  "⏸ 9:30: no trade today (move too small)" at 9:30. Run ended at 9:31, results.csv pushed (commit 7e5464e).
+  Afternoon run 9:31-9:31. Both runs succeeded. No errors, no NSE or Yahoo warnings. Nothing broken; no action
+  needed. Node.js 20 deprecation warning for actions/checkout@v4 and actions/setup-python@v5 still shows
+  (housekeeping only, workflow not changed).
+- **Live paper scorecard:** 7 trades in 17 trading days, 3 wins, 4 losses, net −₹1,852. Unchanged. CALL-only
+  9:30 rule: 1 trade, 1 loss (−₹1,050). 2 PM rule 1/2 (net −₹352). Far too few trades to judge either rule.
+- **Market:** Nifty opened 115 pts lower at 25,194.35 on elevated crude (Brent about $90) and geopolitical worries,
+  pared most of the loss and closed at 25,275.50, −34.40 (−0.14%); Sensex about 82,154, −95 (−0.12%). PSU banks
+  (−0.8%), metals (−0.7%) and oil & gas weakest; autos (+0.6%, on December sales) and FMCG (+0.5%) up. Rupee about
+  93.65/$. Sources do not give the intraday high, low or India VIX.
+  Sources: [Public TV English / PTI close](https://english.publictv.in/sensex-nifty-erase-opening-losses-end-flat-on-first-trading-day-of-2027-amid-geopolitical-concerns-elevated-crude/),
+  [OMMCOM News / IANS close](https://ommcomnews.com/business-news/sensex-nifty-end-marginally-lower-in-2027s-first-trading-session/).
