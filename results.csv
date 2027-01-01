@@ -19,3 +19,4 @@ date,outcome,side,option,brief,entry_time,entry_prem,exit_time,exit_prem,pnl_gro
 2026-12-29,TARGET,PUT,29-Dec-2026 25300 PE,-,14:00,65.10,14:16,94.45,1500,1450,no,,,2 PM expiry: -0.69%,X2,,
 2026-12-30,STOP,CALL,05-Jan-2027 25400 CE,-,09:30,225.80,10:06,209.05,-1000,-1050,no,,LOW,first 15 min +113 pts,,,
 2026-12-31,NO_TRADE,,,,,,,,,,,,,first 15 min +10 pts,,,
+2027-01-01,NO_TRADE,,,,,,,,,,,,,first 15 min -2 pts,,,
